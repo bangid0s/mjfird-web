@@ -12,18 +12,54 @@ import {
 } from "@/lib/payments/checkout-db";
 import { normalizeUsd } from "@/lib/payments/money";
 
+/**
+ * Which tables and functions one kind of PayPal-paid record uses. Commission
+ * requests (0030) and shop orders (0058) share the same checkout rules; only
+ * the names differ.
+ */
+export type CheckoutSchema = {
+  orders: string;
+  checkouts: string;
+  /** The checkout column that points at the order row. */
+  key: string;
+  /** The order column that holds the price. */
+  price: string;
+  /** Middle part of the RPC names: reserve_<fn>_paypal_order and so on. */
+  fn: string;
+  /** Name of the order-id parameter of the reserve and attach RPCs. */
+  param: string;
+};
+
+export const COMMISSION_CHECKOUT: CheckoutSchema = {
+  orders: "commission_requests",
+  checkouts: "commission_paypal_checkouts",
+  key: "request_id",
+  price: "final_price",
+  fn: "commission",
+  param: "p_request_id",
+};
+
+export const SHOP_CHECKOUT: CheckoutSchema = {
+  orders: "shop_orders",
+  checkouts: "shop_paypal_checkouts",
+  key: "shop_order_id",
+  price: "total",
+  fn: "shop",
+  param: "p_shop_order_id",
+};
+
 const requestRow = z.object({
   id: z.uuid(),
   client_id: z.uuid(),
   status: z.string(),
-  final_price: z.union([z.string(), z.number(), z.null()]),
+  price: z.union([z.string(), z.number(), z.null()]),
   currency: z.string(),
   ref: z.number().int(),
   paid_at: z.string().nullable(),
 });
 
 const checkoutRow = z.object({
-  request_id: z.uuid(),
+  key: z.uuid(),
   order_id: z.string().min(1).nullable(),
   capture_id: z.string().nullable(),
   capture_pending: z.boolean(),
@@ -56,28 +92,35 @@ function asUnknown(value: unknown): unknown {
   return value;
 }
 
-async function readOne(
-  client: SupabaseClient,
-  table: "commission_requests" | "commission_paypal_checkouts",
-  column: string,
-  value: string,
-): Promise<unknown> {
+async function readOne(client: SupabaseClient, table: string, column: string, value: string): Promise<unknown> {
   const { data, error } = await client.from(table).select("*").eq(column, value).maybeSingle();
   if (error) throw new CheckoutDbError();
   return asUnknown(data);
 }
 
-export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin: SupabaseClient }): CheckoutDb {
+/** Renames the schema's own columns to the shared names the row parsers read. */
+function aliased(value: unknown, from: string, to: string): unknown {
+  if (typeof value !== "object" || value === null) return value;
+  const row = Object.fromEntries(Object.entries(value));
+  return { ...row, [to]: row[from] };
+}
+
+export function createSupabaseCheckoutDb(
+  clients: { user: SupabaseClient; admin: SupabaseClient },
+  schema: CheckoutSchema = COMMISSION_CHECKOUT,
+): CheckoutDb {
+  const readCheckoutBy = async (column: string, value: string) =>
+    readCheckout(aliased(await readOne(clients.admin, schema.checkouts, column, value), schema.key, "key"));
   return {
     async getRequest(id) {
-      const parsed = requestRow.safeParse(await readOne(clients.user, "commission_requests", "id", id));
+      const parsed = requestRow.safeParse(aliased(await readOne(clients.user, schema.orders, "id", id), schema.price, "price"));
       if (!parsed.success) return null;
       const row = parsed.data;
       const request: RequestRecord = {
         id: row.id,
         clientId: row.client_id,
         status: row.status,
-        finalPrice: row.final_price,
+        finalPrice: row.price,
         currency: row.currency,
         ref: row.ref,
         paidAt: row.paid_at,
@@ -86,17 +129,17 @@ export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin:
     },
 
     async getCheckoutByRequest(requestId) {
-      return readCheckout(await readOne(clients.admin, "commission_paypal_checkouts", "request_id", requestId));
+      return readCheckoutBy(schema.key, requestId);
     },
 
     async getCheckoutByOrder(orderId) {
-      return readCheckout(await readOne(clients.admin, "commission_paypal_checkouts", "order_id", orderId));
+      return readCheckoutBy("order_id", orderId);
     },
 
     async reserveOrder(input): Promise<ReserveResult> {
       try {
-        const data = await rpc(clients.admin, "reserve_commission_paypal_order", {
-          p_request_id: input.requestId,
+        const data = await rpc(clients.admin, `reserve_${schema.fn}_paypal_order`, {
+          [schema.param]: input.requestId,
           p_amount: input.amount,
           p_currency: input.currency,
         });
@@ -110,8 +153,8 @@ export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin:
 
     async attachOrder(input): Promise<AttachResult> {
       try {
-        const data = await rpc(clients.admin, "attach_commission_paypal_order", {
-          p_request_id: input.requestId,
+        const data = await rpc(clients.admin, `attach_${schema.fn}_paypal_order`, {
+          [schema.param]: input.requestId,
           p_order_id: input.orderId,
           p_amount: input.amount,
           p_currency: input.currency,
@@ -128,7 +171,7 @@ export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin:
 
     async beginCapture(orderId): Promise<BeginCaptureResult> {
       try {
-        const data = await rpc(clients.admin, "begin_commission_paypal_capture", { p_order_id: orderId });
+        const data = await rpc(clients.admin, `begin_${schema.fn}_paypal_capture`, { p_order_id: orderId });
         const state = z.enum(["ready", "pending", "done"]).safeParse(data);
         if (!state.success) throw new CheckoutDbError();
         return { ok: true, state: state.data };
@@ -141,22 +184,22 @@ export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin:
     },
 
     async releaseCapture(orderId) {
-      await rpc(clients.admin, "release_commission_paypal_capture", { p_order_id: orderId });
+      await rpc(clients.admin, `release_${schema.fn}_paypal_capture`, { p_order_id: orderId });
     },
 
     async noteExpectedMerchant(orderId, merchantId) {
-      await rpc(clients.admin, "note_commission_paypal_merchant", { p_order_id: orderId, p_merchant: merchantId });
+      await rpc(clients.admin, `note_${schema.fn}_paypal_merchant`, { p_order_id: orderId, p_merchant: merchantId });
     },
 
     async proveMerchant(orderId, merchantId) {
-      const data = await rpc(clients.admin, "prove_commission_paypal_merchant", { p_order_id: orderId, p_merchant: merchantId });
+      const data = await rpc(clients.admin, `prove_${schema.fn}_paypal_merchant`, { p_order_id: orderId, p_merchant: merchantId });
       const proof = z.enum(["proven", "rejected", "unconfigured"]).safeParse(data);
       if (!proof.success) throw new CheckoutDbError();
       return proof.data;
     },
 
     async holdCapture(input) {
-      await rpc(clients.admin, "hold_commission_paypal_capture", {
+      await rpc(clients.admin, `hold_${schema.fn}_paypal_capture`, {
         p_order_id: input.orderId,
         p_capture_id: input.captureId ?? "",
         p_evidence: input.evidence,
@@ -166,7 +209,7 @@ export function createSupabaseCheckoutDb(clients: { user: SupabaseClient; admin:
 
     async completeCapture(input) {
       try {
-        const data = await rpc(clients.admin, "complete_commission_paypal_capture", {
+        const data = await rpc(clients.admin, `complete_${schema.fn}_paypal_capture`, {
           p_order_id: input.orderId,
           p_capture_id: input.captureId,
           p_amount: input.amount,
@@ -191,7 +234,7 @@ function readCheckout(value: unknown): CheckoutRecord | null {
   const amount = normalizeUsd(parsed.data.amount);
   if (!amount) return null;
   return {
-    requestId: parsed.data.request_id,
+    requestId: parsed.data.key,
     orderId: parsed.data.order_id,
     captureId: parsed.data.capture_id,
     capturePending: parsed.data.capture_pending,

@@ -3,17 +3,19 @@ import { getProjects } from "@/lib/data/projects";
 import { getPosts } from "@/lib/data/blog";
 import { getStorefrontServices } from "@/lib/data/services";
 import { getGalleryItems } from "@/lib/data/gallery";
+import { getPublishedProducts } from "@/lib/shop/data";
 import { SITE_URL } from "@/lib/site-url";
 import { sitemapImages } from "@/lib/sitemap-images";
 
 const BASE_URL = SITE_URL;
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [projects, posts, services, gallery] = await Promise.all([
+  const [projects, posts, services, gallery, products] = await Promise.all([
     getProjects(),
     getPosts(),
     getStorefrontServices(),
     getGalleryItems(),
+    getPublishedProducts(),
   ]);
 
   const staticRoutes: MetadataRoute.Sitemap = [
@@ -28,6 +30,7 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     "/resume",
     "/gallery",
     "/reviews",
+    "/shop",
   ].map((path) => ({
     url: `${BASE_URL}${path}`,
     lastModified: new Date(),
@@ -78,5 +81,13 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       images: sitemapImages([item.imageUrl]),
     }));
 
-  return [...staticRoutes, ...legalRoutes, ...projectRoutes, ...postRoutes, ...serviceRoutes, ...galleryRoutes];
+  const productRoutes: MetadataRoute.Sitemap = products.map((p) => ({
+    url: `${BASE_URL}/shop/${p.slug}`,
+    lastModified: new Date(p.updated_at),
+    images: sitemapImages([p.cover_url]),
+    changeFrequency: "monthly",
+    priority: 0.7,
+  }));
+
+  return [...staticRoutes, ...legalRoutes, ...projectRoutes, ...postRoutes, ...serviceRoutes, ...galleryRoutes, ...productRoutes];
 }

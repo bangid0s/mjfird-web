@@ -46,14 +46,26 @@ function readButtons(namespace: unknown, options: ButtonsOptions): ButtonActions
   };
 }
 
-async function postJson(path: string, body: { requestId: string } | { orderId: string }): Promise<unknown> {
+class PaymentError extends Error {
+  /** The server's own message, when it sent one worth showing. */
+  readonly userMessage: string | null;
+  constructor(userMessage: string | null) {
+    super("payment");
+    this.userMessage = userMessage;
+  }
+}
+
+async function postJson(path: string, body: Record<string, string>): Promise<unknown> {
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
   const payload: unknown = await res.json().catch(() => null);
-  if (!res.ok) throw new Error("payment");
+  if (!res.ok) {
+    const error = typeof payload === "object" && payload !== null && "error" in payload ? payload.error : null;
+    throw new PaymentError(typeof error === "string" ? error : null);
+  }
   return payload;
 }
 
@@ -61,15 +73,29 @@ export function PayPalCheckout({
   requestId,
   clientId,
   amount,
+  orderPath = "/api/payments/paypal/order",
+  capturePath = "/api/payments/paypal/capture",
+  orderPayload,
+  successHref,
+  note = "Pay the final price in USD. Card details stay with PayPal.",
 }: {
-  requestId: string;
+  /** The commission request being paid. Ignored when orderPayload is given. */
+  requestId?: string;
   clientId: string;
   /** What the client is paying, for the purchase event. */
   amount?: number;
+  orderPath?: string;
+  capturePath?: string;
+  /** Body for the order call, e.g. { productId } for the shop. Defaults to { requestId }. */
+  orderPayload?: Record<string, string>;
+  /** Where to go once paid. Without it the page refreshes in place. */
+  successHref?: string;
+  note?: string;
 }) {
   const router = useRouter();
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
+  const payloadKey = JSON.stringify(orderPayload ?? { requestId: requestId ?? "" });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -87,6 +113,7 @@ export function PayPalCheckout({
     script.src = `https://www.paypal.com/sdk/js?${params.toString()}`;
     script.async = true;
 
+    let shownMessage: string | null = null;
     const fail = (message: string) => {
       if (!cancelled) setError(message);
     };
@@ -96,10 +123,16 @@ export function PayPalCheckout({
       if (cancelled) return;
       actions = readButtons(readProperty(window, "paypal"), {
         createOrder: async () => {
-          const payload = await postJson("/api/payments/paypal/order", { requestId });
-          const parsed = orderResponse.safeParse(payload);
-          if (!parsed.success) throw new Error("payment");
-          return parsed.data.orderId;
+          try {
+            const payload = await postJson(orderPath, JSON.parse(payloadKey) as Record<string, string>);
+            const parsed = orderResponse.safeParse(payload);
+            if (!parsed.success) throw new PaymentError(null);
+            return parsed.data.orderId;
+          } catch (err) {
+            // Shown in place of the generic message from onError below.
+            if (err instanceof PaymentError && err.userMessage) shownMessage = err.userMessage;
+            throw err;
+          }
         },
         onApprove: async (data) => {
           const approved = approvedOrder.safeParse(data);
@@ -107,7 +140,7 @@ export function PayPalCheckout({
             fail("Payment could not be confirmed.");
             return;
           }
-          const payload = await postJson("/api/payments/paypal/capture", { orderId: approved.data.orderID });
+          const payload = await postJson(capturePath, { orderId: approved.data.orderID });
           if (!captureResponse.safeParse(payload).success) {
             fail("Payment could not be confirmed.");
             return;
@@ -116,9 +149,13 @@ export function PayPalCheckout({
           // Captured on the server: this is a real sale. Value comes from the
           // order page; the transaction id keeps GA4 from counting it twice.
           trackEvent("purchase", { transaction_id: approved.data.orderID, currency: "USD", value: amount });
-          router.refresh();
+          if (successHref) router.push(successHref);
+          else router.refresh();
         },
-        onError: () => fail("Payment couldn't finish. You have not been marked paid."),
+        onError: () => {
+          fail(shownMessage ?? "Payment couldn't finish. You have not been marked paid.");
+          shownMessage = null;
+        },
         onCancel: () => setError(null),
       });
       if (!actions) {
@@ -135,11 +172,11 @@ export function PayPalCheckout({
       script.remove();
       host.replaceChildren();
     };
-  }, [clientId, requestId, router, amount]);
+  }, [clientId, payloadKey, orderPath, capturePath, successHref, router, amount]);
 
   return (
     <div className="flex flex-col gap-3" role="region" aria-label="PayPal checkout">
-      <p className="text-body-sm text-ink-muted">Pay the final price in USD. Card details stay with PayPal.</p>
+      <p className="text-body-sm text-ink-muted">{note}</p>
       <div ref={hostRef} aria-label="PayPal" />
       {error ? (
         <p role="alert" className="text-body-sm text-error">

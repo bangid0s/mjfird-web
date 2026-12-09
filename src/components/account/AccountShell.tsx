@@ -4,11 +4,11 @@ import { cn } from "@/lib/cn";
 
 /*
   The frame every account page shares: who you are, and tabs to move between
-  your requests and your settings. The account is a tool, so it uses the
+  your requests, your purchases and your settings. The account is a tool, so it uses the
   sentence-case .label face rather than the site's letterspaced spec caps.
 */
 
-export type AccountTab = "requests" | "profile" | "password";
+export type AccountTab = "requests" | "purchases" | "profile" | "password";
 
 export default function AccountShell({
   active,
@@ -29,6 +29,7 @@ export default function AccountShell({
 }) {
   const tabs = [
     { id: "requests" as const, label: "Requests", href: "/account", count: openCount },
+    { id: "purchases" as const, label: "Purchases", href: "/account/purchases" },
     { id: "profile" as const, label: "Profile", href: "/account/profile" },
     ...(showPassword ? [{ id: "password" as const, label: "Password", href: "/account/password" }] : []),
   ];

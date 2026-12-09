@@ -1,0 +1,84 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createPublicClient } from "@/lib/supabase/public";
+import type { ShopOrderItemRow, ShopOrderRow, ShopProductFileRow, ShopProductRow } from "@/lib/shop/types";
+
+const hasSupabase = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
+
+/** Published products, in the admin's order. Empty before 0058 is applied. */
+export async function getPublishedProducts(): Promise<ShopProductRow[]> {
+  if (!hasSupabase()) return [];
+  const { data, error } = await createPublicClient()
+    .from("shop_products")
+    .select("*")
+    .eq("status", "published")
+    .order("sort_order", { ascending: true })
+    .order("created_at", { ascending: false });
+  if (error) return [];
+  return (data as ShopProductRow[]) ?? [];
+}
+
+export async function getPublishedProduct(slug: string): Promise<ShopProductRow | null> {
+  if (!hasSupabase()) return null;
+  const { data, error } = await createPublicClient().from("shop_products").select("*").eq("slug", slug).eq("status", "published").maybeSingle();
+  if (error) return null;
+  return (data as ShopProductRow | null) ?? null;
+}
+
+export type LibraryEntry = {
+  product: Pick<ShopProductRow, "id" | "slug" | "title" | "cover_url" | "format_note" | "status">;
+  orderRef: number;
+  paidAt: string | null;
+  files: Pick<ShopProductFileRow, "id" | "file_name" | "size_bytes">[];
+};
+
+/**
+ * Everything the signed-in buyer owns, newest purchase first. Uses the
+ * buyer's own session: RLS returns only their orders, and only the files of
+ * products they hold a paid order for.
+ */
+export async function getLibrary(supabase: SupabaseClient, userId: string): Promise<LibraryEntry[]> {
+  const { data: orders, error } = await supabase
+    .from("shop_orders")
+    .select("id, ref, paid_at, status")
+    .eq("client_id", userId)
+    .eq("status", "paid")
+    .order("paid_at", { ascending: false });
+  if (error || !orders?.length) return [];
+  const paid = orders as Pick<ShopOrderRow, "id" | "ref" | "paid_at" | "status">[];
+
+  const { data: items } = await supabase
+    .from("shop_order_items")
+    .select("order_id, product_id")
+    .in(
+      "order_id",
+      paid.map((o) => o.id),
+    );
+  const rows = (items as Pick<ShopOrderItemRow, "order_id" | "product_id">[] | null) ?? [];
+  const productIds = [...new Set(rows.map((i) => i.product_id))];
+  if (!productIds.length) return [];
+
+  // RLS also returns products taken off sale since: a buyer keeps what they paid for.
+  const [{ data: products }, { data: files }] = await Promise.all([
+    supabase.from("shop_products").select("id, slug, title, cover_url, format_note, status").in("id", productIds),
+    supabase.from("shop_product_files").select("id, product_id, file_name, size_bytes, sort_order").in("product_id", productIds).order("sort_order").order("created_at"),
+  ]);
+  const productById = new Map(((products as LibraryEntry["product"][] | null) ?? []).map((p) => [p.id, p]));
+  const fileRows = (files as Pick<ShopProductFileRow, "id" | "product_id" | "file_name" | "size_bytes">[] | null) ?? [];
+
+  const seen = new Set<string>();
+  const entries: LibraryEntry[] = [];
+  for (const order of paid) {
+    for (const item of rows.filter((i) => i.order_id === order.id)) {
+      const product = productById.get(item.product_id);
+      if (!product || seen.has(product.id)) continue;
+      seen.add(product.id);
+      entries.push({
+        product,
+        orderRef: order.ref,
+        paidAt: order.paid_at,
+        files: fileRows.filter((f) => f.product_id === product.id).map(({ id, file_name, size_bytes }) => ({ id, file_name, size_bytes })),
+      });
+    }
+  }
+  return entries;
+}
