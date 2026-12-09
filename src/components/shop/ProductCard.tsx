@@ -2,7 +2,7 @@ import Link from "next/link";
 import { formatUsd } from "@/lib/shop/format";
 import type { ShopProductRow } from "@/lib/shop/types";
 
-export default function ProductCard({ product }: { product: Pick<ShopProductRow, "slug" | "title" | "summary" | "cover_url" | "price" | "format_note"> }) {
+export default function ProductCard({ product }: { product: Pick<ShopProductRow, "slug" | "title" | "summary" | "cover_url" | "price" | "format_note" | "kind" | "stock"> }) {
   return (
     <Link href={`/shop/${product.slug}`} className="group flex flex-col gap-4">
       <span className="relative block aspect-[3/4] overflow-hidden bg-bg-raised-2">
@@ -19,7 +19,10 @@ export default function ProductCard({ product }: { product: Pick<ShopProductRow,
             {product.title.trim().charAt(0).toUpperCase()}
           </span>
         )}
-        <span className="spec absolute left-3 top-3 bg-bg/90 px-2 py-1 text-ink">Digital</span>
+        <span className="spec absolute left-3 top-3 bg-bg/90 px-2 py-1 text-ink">{product.kind === "physical" ? "Physical" : "Digital"}</span>
+        {product.kind === "physical" && product.stock !== null && product.stock <= 0 ? (
+          <span className="spec absolute right-3 top-3 bg-ink px-2 py-1 text-bg">Sold out</span>
+        ) : null}
       </span>
       <span className="flex items-start justify-between gap-4">
         <span className="flex min-w-0 flex-col gap-1">

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import BuyPanel, { type BuyState } from "@/components/shop/BuyPanel";
+import CartLink from "@/components/shop/CartLink";
 import { getUser } from "@/lib/auth/session";
 import { readPaypalSandboxConfig } from "@/lib/payments/config";
 import { getPublishedProduct } from "@/lib/shop/data";
@@ -33,7 +34,10 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   const { supabase, user } = await getUser();
   const next = `/shop/${product.slug}`;
   let state: BuyState;
-  if (!user) {
+  if (product.kind === "physical") {
+    // Physical items go through the cart; the panel ignores this state.
+    state = { kind: "unavailable" };
+  } else if (!user) {
     state = {
       kind: "signed_out",
       loginHref: `/login?next=${encodeURIComponent(next)}`,
@@ -52,9 +56,12 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-10 sm:pt-14">
-      <Link href="/shop" className="label mb-8 inline-flex text-ink-muted hover:text-ink">
-        ← Shop
-      </Link>
+      <div className="mb-8 flex items-center justify-between gap-4">
+        <Link href="/shop" className="label inline-flex text-ink-muted hover:text-ink">
+          ← Shop
+        </Link>
+        <CartLink />
+      </div>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:gap-16">
         <div className="relative aspect-[3/4] overflow-hidden bg-bg-raised-2">
           {product.cover_url ? (
@@ -68,7 +75,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             {product.summary ? <p className="text-body-lg text-pretty text-ink-muted">{product.summary}</p> : null}
             {product.format_note ? <p className="meta">{product.format_note}</p> : null}
           </header>
-          <BuyPanel productId={product.id} price={product.price} state={state} />
+          <BuyPanel productId={product.id} price={product.price} productKind={product.kind ?? "digital"} stock={product.stock ?? null} state={state} />
           {paragraphs.length ? (
             <div className="flex flex-col gap-4 text-body text-pretty text-ink-muted">
               {paragraphs.map((p, i) => (

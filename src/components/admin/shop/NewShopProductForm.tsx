@@ -35,7 +35,7 @@ export default function NewShopProductForm() {
       return;
     }
     try {
-      if (files.length) await uploadShopFiles(created.id, files, setStatus);
+      if (files.length && formData.get("kind") !== "physical") await uploadShopFiles(created.id, files, setStatus);
       router.push(`/admin/shop/${created.id}?created=1`);
     } catch (err) {
       // The product exists; send the admin to it with the reason, where they can retry the upload.
@@ -84,7 +84,9 @@ export default function NewShopProductForm() {
       <ShopProductForm
         action={submit}
         filesSlot={picker}
-        submitLabel={files.length ? `Create product and upload ${files.length} file${files.length === 1 ? "" : "s"}` : "Create product"}
+        submitLabel={(kind) =>
+          kind === "digital" && files.length ? `Create product and upload ${files.length} file${files.length === 1 ? "" : "s"}` : "Create product"
+        }
       />
       {status ? (
         <p role="status" className="text-body-sm text-ink-muted">

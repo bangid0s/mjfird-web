@@ -5,7 +5,7 @@ import { readPaypalSandboxConfig } from "@/lib/payments/config";
 import { createPaypalSandboxClient, PaypalRequestError } from "@/lib/payments/paypal-client";
 import { createServiceRoleClient } from "@/lib/payments/service-role";
 import { createSupabaseCheckoutDb, SHOP_CHECKOUT } from "@/lib/payments/supabase-checkout";
-import { startShopCheckout, supabaseOrderStarter } from "@/lib/shop/checkout";
+import { startShopCheckout, supabaseCartStarter, supabaseOrderStarter } from "@/lib/shop/checkout";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -20,7 +20,7 @@ export function GET() {
   return NextResponse.json({ error: "Checkout is not available." }, { status: 404 });
 }
 
-/** Body: { productId }. Opens (or reuses) the buyer's order and its PayPal order. */
+/** Body: { productId } for one digital item, or { items, country, methodId, address } for a cart. */
 export async function POST(request: Request) {
   const config = readPaypalSandboxConfig();
   if (!config) return NextResponse.json({ error: "Checkout is not available." }, { status: 404 });
@@ -39,6 +39,7 @@ export async function POST(request: Request) {
         paypal: createPaypalSandboxClient(config),
         userId: user.id,
         startOrder: supabaseOrderStarter(supabase),
+        startCart: supabaseCartStarter(supabase),
       },
       body,
     );

@@ -10,6 +10,7 @@ import { track as vercelTrack } from "@vercel/analytics";
     purchase        a PayPal payment is captured
     select_item     "Order similar" on a gallery piece
     join_waitlist   "Notify me when slots open"
+    add_to_cart     a shop product goes into the cart
 
   Each event also goes to Vercel Analytics (custom events show there on paid
   plans; on Hobby the call is simply ignored). Never throws: tracking must not
@@ -22,7 +23,8 @@ export type TrackEvent =
   | "generate_lead"
   | "purchase"
   | "select_item"
-  | "join_waitlist";
+  | "join_waitlist"
+  | "add_to_cart";
 
 export type TrackParams = Record<string, string | number | boolean | undefined>;
 

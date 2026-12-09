@@ -14,7 +14,8 @@ export default function ConfirmButton({
   label: string;
   confirmLabel?: string;
   pendingLabel?: string;
-  action: () => Promise<void>;
+  /** May return { error } instead of throwing, so the message survives production. */
+  action: () => Promise<void | { ok: true } | { error: string }>;
   tone?: "danger" | "neutral";
 }) {
   const [armed, setArmed] = useState(false);
@@ -42,7 +43,11 @@ export default function ConfirmButton({
           startTransition(async () => {
             try {
               setError(null);
-              await action();
+              const result = await action();
+              if (result && "error" in result) {
+                setError(result.error);
+                return;
+              }
               setArmed(false);
             } catch (err) {
               setError(err instanceof Error ? err.message : "That didn't work.");
