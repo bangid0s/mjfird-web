@@ -3,8 +3,9 @@ import Link from "next/link";
 import AccountShell from "@/components/account/AccountShell";
 import { requireUser } from "@/lib/auth/session";
 import { accountShellData } from "@/lib/account/shell";
-import { getLibrary } from "@/lib/shop/data";
-import { formatBytes } from "@/lib/shop/format";
+import { countryName } from "@/lib/shop/countries";
+import { getLibrary, getShippedOrders, type BuyerOrder } from "@/lib/shop/data";
+import { formatBytes, formatUsd } from "@/lib/shop/format";
 
 export const metadata: Metadata = { title: "My purchases", robots: { index: false } };
 
@@ -19,7 +20,7 @@ const shortDate = (iso: string | null) =>
 export default async function PurchasesPage({ searchParams }: { searchParams: Promise<{ error?: string }> }) {
   const { supabase, user } = await requireUser("/account/purchases");
   const { error } = await searchParams;
-  const [shell, library] = await Promise.all([accountShellData(supabase, user), getLibrary(supabase, user.id)]);
+  const [shell, library, orders] = await Promise.all([accountShellData(supabase, user), getLibrary(supabase, user.id), getShippedOrders(supabase, user.id)]);
 
   return (
     <AccountShell active="purchases" {...shell}>
@@ -29,7 +30,9 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </p>
       ) : null}
 
-      {library.length === 0 ? (
+      {orders.length ? <ShippedOrders orders={orders} /> : null}
+
+      {library.length === 0 && orders.length > 0 ? null : library.length === 0 ? (
         <div className="flex flex-col items-start gap-5">
           <p className="max-w-lg text-body-lg text-pretty text-ink-muted">
             Nothing here yet. Digital books, comics and other downloads you buy in the shop show up here, ready to download.
@@ -40,6 +43,7 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </div>
       ) : (
         <>
+          {orders.length ? <h2 className="label mb-4 text-ink">Downloads</h2> : null}
           <p className="mb-8 max-w-2xl text-body-sm text-ink-muted">
             Your downloads live here and only work while you&apos;re signed in to this account. Each button makes a fresh link that
             expires after a minute, so download from here whenever you need a copy.
@@ -96,5 +100,61 @@ export default async function PurchasesPage({ searchParams }: { searchParams: Pr
         </>
       )}
     </AccountShell>
+  );
+}
+
+const FULFILLMENT: Record<string, string> = {
+  unfulfilled: "Being packed",
+  shipped: "Shipped",
+  delivered: "Delivered",
+};
+
+function ShippedOrders({ orders }: { orders: BuyerOrder[] }) {
+  return (
+    <section className="mb-14 flex flex-col gap-4">
+      <h2 className="label text-ink">Orders on the way</h2>
+      <ul className="flex flex-col divide-y divide-line border-y border-line">
+        {orders.map((order) => {
+          const status = order.status === "refunded" ? "Refunded" : (FULFILLMENT[order.fulfillment_status ?? ""] ?? "Being packed");
+          const physical = order.items.filter((i) => i.kind === "physical");
+          return (
+            <li key={order.id} className="flex flex-col gap-3 py-5">
+              <div className="flex flex-wrap items-baseline justify-between gap-3">
+                <span className="text-body font-medium text-ink">Order MJFS-{order.ref}</span>
+                <span className="spec bg-bg-raised-2 px-2 py-1 text-ink">{status}</span>
+              </div>
+              <p className="text-body-sm text-ink-muted">
+                {physical.map((i) => `${i.title}${i.quantity > 1 ? ` × ${i.quantity}` : ""}`).join(", ")}
+              </p>
+              <p className="meta">
+                {[
+                  shortDate(order.paid_at ?? order.created_at),
+                  order.shipping_label,
+                  order.shipping_country ? countryName(order.shipping_country) : "",
+                  `Total ${formatUsd(order.total)}`,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </p>
+              {order.tracking_number ? (
+                <p className="text-body-sm text-ink">
+                  Tracking{order.tracking_carrier ? ` (${order.tracking_carrier})` : ""}:{" "}
+                  {order.tracking_url ? (
+                    <a href={order.tracking_url} target="_blank" rel="noopener noreferrer" className="font-mono underline underline-offset-4 hover:text-accent">
+                      {order.tracking_number}
+                    </a>
+                  ) : (
+                    <span className="font-mono">{order.tracking_number}</span>
+                  )}
+                  {order.shipped_at ? <span className="text-ink-faint"> · sent {shortDate(order.shipped_at)}</span> : null}
+                </p>
+              ) : order.status === "paid" ? (
+                <p className="text-body-sm text-ink-muted">Paid. You&apos;ll get an email with the tracking number once it ships.</p>
+              ) : null}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }

@@ -4,11 +4,11 @@ import PageHeader, { HeaderAction } from "@/components/admin/PageHeader";
 import EmptyState from "@/components/admin/EmptyState";
 import ConfirmButton from "@/components/admin/shop/ConfirmButton";
 import { markShopOrderRefunded } from "@/lib/admin/shop-actions";
+import { countryName } from "@/lib/shop/countries";
 import { formatUsd } from "@/lib/shop/format";
 import type { ShopOrderRow, ShopProductRow } from "@/lib/shop/types";
 
-const shortDate = (iso: string | null) =>
-  iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "";
+const shortDate = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" }) : "");
 
 const STATUS_LABEL: Record<ShopOrderRow["status"], string> = {
   awaiting_payment: "Not paid",
@@ -17,11 +17,19 @@ const STATUS_LABEL: Record<ShopOrderRow["status"], string> = {
   cancelled: "Cancelled",
 };
 
+const FULFILLMENT_LABEL: Record<string, string> = { unfulfilled: "To ship", shipped: "Shipped", delivered: "Delivered" };
+
 export default async function AdminShopPage() {
   const supabase = await createClient();
   const [{ data: productRows, error }, { data: orderRows }, { data: fileRows }, { data: downloadRows }] = await Promise.all([
     supabase.from("shop_products").select("*").order("sort_order").order("created_at", { ascending: false }),
-    supabase.from("shop_orders").select("*, shop_order_items(title)").neq("status", "cancelled").order("created_at", { ascending: false }).limit(50),
+    supabase
+      .from("shop_orders")
+      .select("*, shop_order_items(title, quantity, kind)")
+      .neq("status", "cancelled")
+      .neq("status", "awaiting_payment")
+      .order("created_at", { ascending: false })
+      .limit(100),
     supabase.from("shop_product_files").select("product_id"),
     supabase.from("shop_downloads").select("client_id, file_id").limit(5000),
   ]);
@@ -38,7 +46,8 @@ export default async function AdminShopPage() {
   }
 
   const products = (productRows as ShopProductRow[]) ?? [];
-  const orders = (orderRows as (ShopOrderRow & { shop_order_items: { title: string }[] })[]) ?? [];
+  const orders = (orderRows as (ShopOrderRow & { shop_order_items: { title: string; quantity: number; kind: string | null }[] })[]) ?? [];
+  const toShip = orders.filter((o) => o.status === "paid" && o.fulfillment_status === "unfulfilled").reverse();
   const fileCount = new Map<string, number>();
   for (const row of fileRows ?? []) fileCount.set(String(row.product_id), (fileCount.get(String(row.product_id)) ?? 0) + 1);
   const downloadsByClient = new Map<string, number>();
@@ -52,9 +61,41 @@ export default async function AdminShopPage() {
       <div>
         <PageHeader
           title="Shop"
-          description="Digital products sold at /shop. Buyers pay with PayPal and download from their account; the files are never public."
+          description="Products sold at /shop. Digital: buyers download from their account, files never public. Physical: you ship it, buyers get the tracking number by email."
           action={<HeaderAction href="/admin/shop/new">New product</HeaderAction>}
         />
+        <p className="-mt-4 mb-8 text-body-sm">
+          <Link href="/admin/shop/shipping" className="font-medium text-ink underline underline-offset-4 hover:text-accent">
+            Shipping zones and courier prices
+          </Link>
+          <span className="text-ink-muted">: J&amp;T, Paxel and Pos Indonesia, set up per zone.</span>
+        </p>
+
+        {toShip.length ? (
+          <section className="mb-10 flex flex-col gap-3 border border-accent/40 bg-bg-raised p-4">
+            <h2 className="text-body font-semibold text-ink">To ship ({toShip.length})</h2>
+            <ul className="flex flex-col divide-y divide-line">
+              {toShip.map((o) => (
+                <li key={o.id}>
+                  <Link href={`/admin/shop/orders/${o.id}`} className="flex flex-wrap items-center justify-between gap-3 py-2.5 hover:text-accent">
+                    <span className="text-body-sm text-ink">
+                      MJFS-{o.ref} ·{" "}
+                      {o.shop_order_items
+                        .filter((i) => i.kind === "physical")
+                        .map((i) => (i.quantity > 1 ? `${i.title} × ${i.quantity}` : i.title))
+                        .join(", ")}
+                    </span>
+                    <span className="text-[13px] text-ink-faint">
+                      {[o.shipping_label, o.shipping_country ? countryName(o.shipping_country) : "", `paid ${shortDate(o.paid_at)}`]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </section>
+        ) : null}
 
         {products.length === 0 ? (
           <EmptyState
@@ -79,8 +120,17 @@ export default async function AdminShopPage() {
                     <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                       <span className="truncate text-body font-medium text-ink">{p.title}</span>
                       <span className="text-[13px] text-ink-faint">
-                        /shop/{p.slug} · {files} file{files === 1 ? "" : "s"}
-                        {p.status === "published" && files === 0 ? " · add files before buyers download" : ""}
+                        /shop/{p.slug} ·{" "}
+                        {p.kind === "physical" ? (
+                          <>
+                            physical · {p.weight_grams} g · {p.stock === null ? "unlimited stock" : p.stock <= 0 ? "sold out" : `${p.stock} in stock`}
+                          </>
+                        ) : (
+                          <>
+                            {files} file{files === 1 ? "" : "s"}
+                            {p.status === "published" && files === 0 ? " · add files before buyers download" : ""}
+                          </>
+                        )}
                       </span>
                     </span>
                     <span className="text-body-sm tabular-nums text-ink">{formatUsd(p.price)}</span>
@@ -122,7 +172,9 @@ export default async function AdminShopPage() {
                 {orders.map((o) => (
                   <tr key={o.id}>
                     <td className="px-4 py-3 tabular-nums text-ink">
-                      MJFS-{o.ref}
+                      <Link href={`/admin/shop/orders/${o.id}`} className="hover:text-accent">
+                        MJFS-{o.ref}
+                      </Link>
                       <span className="block text-[13px] text-ink-faint">{shortDate(o.paid_at ?? o.created_at)}</span>
                     </td>
                     <td className="px-4 py-3 text-ink">
@@ -132,7 +184,12 @@ export default async function AdminShopPage() {
                     </td>
                     <td className="px-4 py-3 text-ink-muted">{o.shop_order_items.map((i) => i.title).join(", ")}</td>
                     <td className="px-4 py-3 tabular-nums text-ink">{formatUsd(o.total)}</td>
-                    <td className="px-4 py-3 text-ink-muted">{STATUS_LABEL[o.status]}</td>
+                    <td className="px-4 py-3 text-ink-muted">
+                      {STATUS_LABEL[o.status]}
+                      {o.status === "paid" && o.fulfillment_status ? (
+                        <span className="block text-[13px] text-ink-faint">{FULFILLMENT_LABEL[o.fulfillment_status]}</span>
+                      ) : null}
+                    </td>
                     <td className="px-4 py-3 tabular-nums text-ink-muted" title="All downloads by this buyer">
                       {o.status === "paid" ? (downloadsByClient.get(o.client_id) ?? 0) : ""}
                     </td>
@@ -153,8 +210,8 @@ export default async function AdminShopPage() {
           </div>
         )}
         <p className="text-[13px] text-ink-faint">
-          &ldquo;Mark refunded&rdquo; only locks the buyer&apos;s downloads. Send the money back in PayPal first. A high download count on one
-          buyer can mean an account is being shared.
+          Open an order to see the address and add the tracking number. &ldquo;Mark refunded&rdquo; only locks the buyer&apos;s downloads. Send the money back
+          in PayPal first. A high download count on one buyer can mean an account is being shared.
         </p>
       </section>
     </div>

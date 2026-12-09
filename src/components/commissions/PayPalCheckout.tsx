@@ -55,7 +55,7 @@ class PaymentError extends Error {
   }
 }
 
-async function postJson(path: string, body: Record<string, string>): Promise<unknown> {
+async function postJson(path: string, body: unknown): Promise<unknown> {
   const res = await fetch(path, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -77,6 +77,8 @@ export function PayPalCheckout({
   capturePath = "/api/payments/paypal/capture",
   orderPayload,
   successHref,
+  getPayload,
+  onPaid,
   note = "Pay the final price in USD. Card details stay with PayPal.",
 }: {
   /** The commission request being paid. Ignored when orderPayload is given. */
@@ -90,12 +92,23 @@ export function PayPalCheckout({
   orderPayload?: Record<string, string>;
   /** Where to go once paid. Without it the page refreshes in place. */
   successHref?: string;
+  /** Builds the order body at the moment the buyer clicks, e.g. from a cart and address form. Wins over orderPayload. */
+  getPayload?: () => unknown;
+  /** Runs after a confirmed capture, before navigating (e.g. to empty the cart). */
+  onPaid?: () => void;
   note?: string;
 }) {
   const router = useRouter();
   const hostRef = useRef<HTMLDivElement>(null);
   const [error, setError] = useState<string | null>(null);
   const payloadKey = JSON.stringify(orderPayload ?? { requestId: requestId ?? "" });
+  // Read through refs so typing in a form doesn't reload the PayPal buttons.
+  const getPayloadRef = useRef(getPayload);
+  const onPaidRef = useRef(onPaid);
+  useEffect(() => {
+    getPayloadRef.current = getPayload;
+    onPaidRef.current = onPaid;
+  });
 
   useEffect(() => {
     const host = hostRef.current;
@@ -124,7 +137,7 @@ export function PayPalCheckout({
       actions = readButtons(readProperty(window, "paypal"), {
         createOrder: async () => {
           try {
-            const payload = await postJson(orderPath, JSON.parse(payloadKey) as Record<string, string>);
+            const payload = await postJson(orderPath, getPayloadRef.current ? getPayloadRef.current() : JSON.parse(payloadKey));
             const parsed = orderResponse.safeParse(payload);
             if (!parsed.success) throw new PaymentError(null);
             return parsed.data.orderId;
@@ -149,6 +162,7 @@ export function PayPalCheckout({
           // Captured on the server: this is a real sale. Value comes from the
           // order page; the transaction id keeps GA4 from counting it twice.
           trackEvent("purchase", { transaction_id: approved.data.orderID, currency: "USD", value: amount });
+          onPaidRef.current?.();
           if (successHref) router.push(successHref);
           else router.refresh();
         },

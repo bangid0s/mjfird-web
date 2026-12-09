@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import SectionHeader from "@/components/ui/SectionHeader";
+import CartLink from "@/components/shop/CartLink";
 import ProductCard from "@/components/shop/ProductCard";
 import { getPublishedProducts } from "@/lib/shop/data";
 
 export const metadata: Metadata = {
   title: "Shop",
-  description: "Digital books, comics and art by MJFIRD, including the Friedenia Saga. Instant download after purchase.",
+  description: "Books, comics, art prints and digital downloads by MJFIRD, including the Friedenia Saga. Shipped worldwide from Indonesia.",
   alternates: { canonical: "/shop" },
 };
 
@@ -21,9 +22,12 @@ export default async function ShopPage() {
         index={1}
         as="h1"
         eyebrow="Shop"
-        title="Books, comics and digital art"
-        description="Instant downloads, kept safe in your account so you can grab them again any time."
+        title="Books, comics and art"
+        description="Digital downloads kept safe in your account, and prints and books shipped from Indonesia to anywhere."
       />
+      <div className="-mt-6 mb-10 flex justify-end">
+        <CartLink />
+      </div>
 
       {products.length > 0 ? (
         <div className="grid grid-cols-1 gap-x-8 gap-y-14 sm:grid-cols-2 lg:grid-cols-3">

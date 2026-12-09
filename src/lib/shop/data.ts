@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { createPublicClient } from "@/lib/supabase/public";
-import type { ShopOrderItemRow, ShopOrderRow, ShopProductFileRow, ShopProductRow } from "@/lib/shop/types";
+import type { ShippingAddress, ShopOrderItemRow, ShopOrderRow, ShopProductFileRow, ShopProductRow } from "@/lib/shop/types";
 
 const hasSupabase = () => Boolean(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY);
 
@@ -23,6 +23,19 @@ export async function getPublishedProduct(slug: string): Promise<ShopProductRow 
   if (error) return null;
   return (data as ShopProductRow | null) ?? null;
 }
+
+/** What the cart and checkout need to show lines: published products only, so stale cart lines show as missing. */
+export async function getCatalog(): Promise<CatalogItem[]> {
+  if (!hasSupabase()) return [];
+  const { data, error } = await createPublicClient()
+    .from("shop_products")
+    .select("id, slug, title, cover_url, price, kind, stock, weight_grams, format_note")
+    .eq("status", "published");
+  if (error) return [];
+  return ((data as CatalogItem[] | null) ?? []).map((p) => ({ ...p, kind: p.kind ?? "digital", stock: p.stock ?? null, weight_grams: p.weight_grams ?? 0 }));
+}
+
+export type CatalogItem = Pick<ShopProductRow, "id" | "slug" | "title" | "cover_url" | "price" | "kind" | "stock" | "weight_grams" | "format_note">;
 
 export type LibraryEntry = {
   product: Pick<ShopProductRow, "id" | "slug" | "title" | "cover_url" | "format_note" | "status">;
@@ -48,12 +61,13 @@ export async function getLibrary(supabase: SupabaseClient, userId: string): Prom
 
   const { data: items } = await supabase
     .from("shop_order_items")
-    .select("order_id, product_id")
+    .select("order_id, product_id, kind")
     .in(
       "order_id",
       paid.map((o) => o.id),
     );
-  const rows = (items as Pick<ShopOrderItemRow, "order_id" | "product_id">[] | null) ?? [];
+  // Physical items have nothing to download; they show under "Orders" instead.
+  const rows = ((items as Pick<ShopOrderItemRow, "order_id" | "product_id" | "kind">[] | null) ?? []).filter((i) => i.kind !== "physical");
   const productIds = [...new Set(rows.map((i) => i.product_id))];
   if (!productIds.length) return [];
 
@@ -81,4 +95,40 @@ export async function getLibrary(supabase: SupabaseClient, userId: string): Prom
     }
   }
   return entries;
+}
+
+export type BuyerOrder = Pick<
+  ShopOrderRow,
+  "id" | "ref" | "status" | "total" | "created_at" | "paid_at" | "shipping_amount" | "shipping_label" | "shipping_country" | "fulfillment_status" | "tracking_carrier" | "tracking_number" | "tracking_url" | "shipped_at"
+> & { items: Pick<ShopOrderItemRow, "title" | "quantity" | "kind">[] };
+
+/** The buyer's paid orders that ship, newest first, with tracking once sent. */
+export async function getShippedOrders(supabase: SupabaseClient, userId: string): Promise<BuyerOrder[]> {
+  const { data, error } = await supabase
+    .from("shop_orders")
+    .select(
+      "id, ref, status, total, created_at, paid_at, shipping_amount, shipping_label, shipping_country, fulfillment_status, tracking_carrier, tracking_number, tracking_url, shipped_at, shop_order_items(title, quantity, kind)",
+    )
+    .eq("client_id", userId)
+    .in("status", ["paid", "refunded"])
+    .not("fulfillment_status", "is", null)
+    .order("created_at", { ascending: false });
+  if (error || !data) return [];
+  return (data as (Omit<BuyerOrder, "items"> & { shop_order_items: BuyerOrder["items"] })[]).map(({ shop_order_items, ...order }) => ({
+    ...order,
+    items: shop_order_items ?? [],
+  }));
+}
+
+/** The address on the buyer's latest order that shipped, to prefill checkout. */
+export async function getLastAddress(supabase: SupabaseClient, userId: string): Promise<ShippingAddress | null> {
+  const { data } = await supabase
+    .from("shop_orders")
+    .select("shipping_address")
+    .eq("client_id", userId)
+    .not("shipping_address", "is", null)
+    .order("created_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+  return ((data as { shipping_address: ShippingAddress | null } | null)?.shipping_address as ShippingAddress | null) ?? null;
 }

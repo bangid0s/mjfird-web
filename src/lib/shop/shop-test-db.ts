@@ -6,14 +6,19 @@ import {
   type CheckoutFailure,
   type CheckoutRecord,
 } from "@/lib/payments/checkout-db";
-import type { StartOrderFailure, ShopOrderStarter } from "@/lib/shop/checkout";
+import type { CartOrderStarter, StartOrderFailure, ShopOrderStarter } from "@/lib/shop/checkout";
 
 const migration = readFileSync(new URL("../../../supabase/migrations/0058_shop_digital.sql", import.meta.url), "utf8");
+const physicalMigration = readFileSync(new URL("../../../supabase/migrations/0059_shop_physical.sql", import.meta.url), "utf8");
 
 export const BUYER = "22222222-2222-4222-8222-222222222222";
 export const OTHER = "33333333-3333-4333-8333-333333333333";
 export const PRODUCT = "44444444-4444-4444-8444-444444444444";
 export const DRAFT = "55555555-5555-4555-8555-555555555555";
+/** A 400 g print with 3 in stock. */
+export const PRINT = "66666666-6666-4666-8666-666666666666";
+/** A 900 g book, unlimited stock. */
+export const BOOK = "77777777-7777-4777-8777-777777777777";
 
 const REASONS: CheckoutFailure[] = [
   "amount_mismatch",
@@ -25,9 +30,18 @@ const REASONS: CheckoutFailure[] = [
   "request_not_found",
   "invalid_order",
 ];
-const START_FAILURES: StartOrderFailure[] = ["already_owned", "product_not_found", "capture_in_progress", "not_signed_in"];
+const START_FAILURES: StartOrderFailure[] = [
+  "already_owned",
+  "product_not_found",
+  "capture_in_progress",
+  "not_signed_in",
+  "out_of_stock",
+  "shipping_unavailable",
+  "address_required",
+  "invalid_cart",
+];
 
-/** A PGlite database with 0058 applied, Supabase's auth and storage stubbed. */
+/** A PGlite database with 0058 and 0059 applied, Supabase's auth and storage stubbed. */
 export async function createShopTestDb() {
   const pg = new PGlite();
   await pg.exec(`
@@ -50,6 +64,7 @@ export async function createShopTestDb() {
     insert into auth.users values ('${BUYER}', 'buyer@example.com'), ('${OTHER}', 'other@example.com');
   `);
   await pg.exec(migration);
+  await pg.exec(physicalMigration);
   await pg.exec(`
     grant select on all tables in schema public to anon, authenticated;
     grant insert on public.shop_downloads to authenticated;
@@ -61,6 +76,9 @@ export async function createShopTestDb() {
     insert into public.shop_product_files (product_id, storage_path, file_name, size_bytes)
       values ('${PRODUCT}', '${PRODUCT}/vol1.pdf', 'Friedenia Vol 1.pdf', 1000);
     insert into storage.objects (bucket_id, name) values ('shop-files', '${PRODUCT}/vol1.pdf');
+    insert into public.shop_products (id, slug, title, price, status, kind, weight_grams, stock)
+      values ('${PRINT}', 'print-a4', 'A4 Print', 20.00, 'published', 'physical', 400, 3),
+             ('${BOOK}', 'friedenia-book', 'Friedenia Saga, printed', 30.00, 'published', 'physical', 900, null);
   `);
 
   async function as<T>(uid: string | null, fn: () => Promise<T>): Promise<T> {
@@ -189,6 +207,39 @@ export async function createShopTestDb() {
       });
   }
 
+  /** create_shop_cart_order as the given buyer. */
+  function cartStarter(uid: string | null): CartOrderStarter {
+    return (cart) =>
+      as(uid, async () => {
+        try {
+          const result = await pg.query<{ value: string }>("select public.create_shop_cart_order($1::jsonb, $2, $3::uuid, $4::jsonb) as value", [
+            JSON.stringify(cart.items),
+            cart.country,
+            cart.methodId,
+            cart.address ? JSON.stringify(cart.address) : null,
+          ]);
+          return { ok: true as const, shopOrderId: String(result.rows[0]?.value) };
+        } catch (err) {
+          const message = err instanceof Error ? err.message : "";
+          const reason = START_FAILURES.find((code) => message.includes(code));
+          if (!reason) throw err;
+          return { ok: false as const, reason };
+        }
+      });
+  }
+
+  /** Switches on a shipping method with a price, by zone name and carrier. Returns its id. */
+  async function priceMethod(zone: string, carrier: string, prices: { first: number; firstPrice: number; step: number; stepPrice: number; max?: number | null }) {
+    const result = await pg.query<{ id: string }>(
+      `update shop_shipping_methods m set active = true, first_grams = $3, first_price = $4, step_grams = $5, step_price = $6, max_grams = $7
+       from shop_shipping_zones z where z.id = m.zone_id and z.name = $1 and m.carrier = $2 returning m.id`,
+      [zone, carrier, prices.first, prices.firstPrice, prices.step, prices.stepPrice, prices.max ?? null],
+    );
+    const id = result.rows[0]?.id;
+    if (!id) throw new Error(`no ${carrier} method in ${zone}`);
+    return id;
+  }
+
   /** Runs a query as the `authenticated` role with RLS on, signed in as uid. */
   async function asClient<T extends Record<string, unknown>>(uid: string, sql: string, params: unknown[] = []) {
     return as(uid, async () => {
@@ -205,6 +256,8 @@ export async function createShopTestDb() {
     pg,
     checkout,
     starter,
+    cartStarter,
+    priceMethod,
     as,
     asClient,
     async owns(uid: string, productId = PRODUCT) {

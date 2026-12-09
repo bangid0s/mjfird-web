@@ -2,9 +2,9 @@
 
 import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { createClient } from "@/lib/supabase/client";
-import { deleteShopFile, registerShopFile } from "@/lib/admin/shop-actions";
-import { formatBytes, storageFileName } from "@/lib/shop/format";
+import { deleteShopFile } from "@/lib/admin/shop-actions";
+import { formatBytes } from "@/lib/shop/format";
+import { uploadShopFiles } from "@/lib/shop/upload";
 import ConfirmButton from "@/components/admin/shop/ConfirmButton";
 import type { ShopProductFileRow } from "@/lib/shop/types";
 
@@ -30,25 +30,9 @@ export default function ShopFilesManager({
     if (!picked?.length) return;
     setBusy(true);
     setError(null);
-    const supabase = createClient();
     try {
       const list = Array.from(picked);
-      for (const [i, file] of list.entries()) {
-        setStatus(`Uploading ${file.name} (${i + 1} of ${list.length})…`);
-        const path = `${productId}/${Date.now()}-${storageFileName(file.name)}`;
-        const { error: uploadError } = await supabase.storage.from("shop-files").upload(path, file, {
-          contentType: file.type || "application/octet-stream",
-          upsert: false,
-        });
-        if (uploadError) {
-          throw new Error(
-            uploadError.message.toLowerCase().includes("size") || uploadError.message.includes("413")
-              ? `${file.name} is larger than your Supabase upload limit. Raise it under Storage → Settings, or split the file.`
-              : `${file.name}: ${uploadError.message}`,
-          );
-        }
-        await registerShopFile(productId, { path, name: file.name, size: file.size });
-      }
+      await uploadShopFiles(productId, list, setStatus);
       setStatus(list.length === 1 ? "Uploaded." : `Uploaded ${list.length} files.`);
       router.refresh();
     } catch (err) {
