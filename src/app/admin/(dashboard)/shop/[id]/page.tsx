@@ -14,10 +14,10 @@ export default async function EditShopProductPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ created?: string }>;
+  searchParams: Promise<{ created?: string; upload_error?: string }>;
 }) {
   const { id } = await params;
-  const { created } = await searchParams;
+  const { created, upload_error: uploadError } = await searchParams;
   const supabase = await createClient();
   const [{ data: product }, { data: files }, { count: sold }] = await Promise.all([
     supabase.from("shop_products").select("*").eq("id", id).maybeSingle(),
@@ -45,7 +45,13 @@ export default async function EditShopProductPage({
 
       {created ? (
         <p role="status" className="border border-accent/40 bg-bg-raised px-4 py-3 text-body-sm text-ink">
-          Product saved as {row.status === "published" ? "published" : "a draft"}. Now add the files buyers will download.
+          Product saved as {row.status === "published" ? "published" : "a draft"}.
+          {(files ?? []).length ? " Its files are below." : " Now add the files buyers will download."}
+        </p>
+      ) : null}
+      {uploadError ? (
+        <p role="alert" className="border border-error/50 px-4 py-3 text-body-sm text-error">
+          The product was saved, but a file didn&apos;t upload: {uploadError.slice(0, 300)} Add it again below.
         </p>
       ) : null}
 

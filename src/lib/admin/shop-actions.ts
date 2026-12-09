@@ -46,14 +46,21 @@ function parseProduct(formData: FormData) {
   };
 }
 
-export async function createShopProduct(formData: FormData) {
-  const supabase = await createClient();
-  const payload = parseProduct(formData);
-  const { data, error } = await supabase.from("shop_products").insert(payload).select("id").single();
-  if (error || !data) throw new Error(friendly(error?.message ?? "Could not create the product."));
-  refreshShop(payload.slug);
-  // Straight to the edit page, where the files are added.
-  redirect(`/admin/shop/${data.id}?created=1`);
+/**
+ * Creates the product and returns its id, so the new-product form can upload
+ * the picked files under it before moving to the edit page.
+ */
+export async function createShopProduct(formData: FormData): Promise<{ id: string } | { error: string }> {
+  try {
+    const supabase = await createClient();
+    const payload = parseProduct(formData);
+    const { data, error } = await supabase.from("shop_products").insert(payload).select("id").single();
+    if (error || !data) return { error: friendly(error?.message ?? "Could not create the product.") };
+    refreshShop(payload.slug);
+    return { id: String(data.id) };
+  } catch (err) {
+    return { error: err instanceof Error ? friendly(err.message) : "Could not create the product." };
+  }
 }
 
 export async function updateShopProduct(id: string, formData: FormData) {

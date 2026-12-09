@@ -3,7 +3,18 @@ import ImageUploader from "@/components/admin/ImageUploader";
 import SubmitButton, { FormActions } from "@/components/admin/SubmitButton";
 import type { ShopProductRow } from "@/lib/shop/types";
 
-export default function ShopProductForm({ product, action }: { product?: ShopProductRow; action: (formData: FormData) => void }) {
+export default function ShopProductForm({
+  product,
+  action,
+  filesSlot,
+  submitLabel,
+}: {
+  product?: ShopProductRow;
+  action: (formData: FormData) => void | Promise<void>;
+  /** Rendered as a Files section inside the form (the new-product page picks files here). */
+  filesSlot?: React.ReactNode;
+  submitLabel?: string;
+}) {
   return (
     <form action={action} className="flex flex-col gap-10">
       <FieldSection title="Product" description="What buyers see in the shop and on the product page.">
@@ -53,8 +64,17 @@ export default function ShopProductForm({ product, action }: { product?: ShopPro
         </p>
       </FieldSection>
 
+      {filesSlot ? (
+        <FieldSection
+          title="Files"
+          description="What the buyer downloads. Stored privately: only buyers of this product can fetch them, from their account."
+        >
+          {filesSlot}
+        </FieldSection>
+      ) : null}
+
       <FormActions>
-        <SubmitButton>{product ? "Save product" : "Create product"}</SubmitButton>
+        <SubmitButton pendingLabel="Saving and uploading…">{submitLabel ?? (product ? "Save product" : "Create product")}</SubmitButton>
       </FormActions>
     </form>
   );
