@@ -36,7 +36,8 @@ export type OrderPayeeCheck =
 export type PaypalClient = {
   /** Set when PAYPAL_MERCHANT_ID is configured. Stubs may omit it. */
   merchantId?: string | null;
-  createOrder(amount: string, requestId: string, ref: number, idempotencyKey: string): Promise<{ id: string }>;
+  /** invoicePrefix keeps shop invoices (MJFS-5001) apart from commission ones (MJF-1001): PayPal refuses a reused invoice id. */
+  createOrder(amount: string, requestId: string, ref: number, idempotencyKey: string, invoicePrefix?: string): Promise<{ id: string }>;
   captureOrder(orderId: string, idempotencyKey: string): Promise<CaptureInterpretation>;
   /** Requires one purchase unit and a COMPLETED capture with the POST id, amount, and currency, then reads that unit's payee. */
   confirmOrderPayee(orderId: string, capture: { captureId: string; amount: string; currency: string }): Promise<OrderPayeeCheck>;
@@ -270,7 +271,7 @@ export function createPaypalSandboxClient(
 
   return {
     merchantId: config.merchantId,
-    async createOrder(amount, requestId, ref, idempotencyKey) {
+    async createOrder(amount, requestId, ref, idempotencyKey, invoicePrefix = "MJF") {
       const token = await accessToken();
       const res = await fetchImpl(`${PAYPAL_SANDBOX_API}/v2/checkout/orders`, {
         method: "POST",
@@ -284,7 +285,7 @@ export function createPaypalSandboxClient(
           purchase_units: [
             {
               custom_id: requestId,
-              invoice_id: `MJF-${ref}`,
+              invoice_id: `${invoicePrefix}-${ref}`,
               amount: { currency_code: "USD", value: amount },
             },
           ],

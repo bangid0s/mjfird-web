@@ -19,6 +19,7 @@ import {
   AboutIcon,
   PageTextIcon,
   DiscountIcon,
+  ShopIcon,
 } from "@/components/admin/AdminIcons";
 
 export type AdminNavItem = {
@@ -43,6 +44,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
     items: [
       { href: "/admin", label: "Dashboard", icon: DashboardIcon, keywords: "home overview stats" },
       { href: "/admin/requests", label: "Requests", icon: RequestsIcon, keywords: "commissions orders clients quotes" },
+      { href: "/admin/shop", label: "Shop", icon: ShopIcon, keywords: "store products digital downloads books comics sales orders refunds" },
       { href: "/admin/clients", label: "Clients", icon: ClientsIcon, keywords: "users accounts customers emails profiles order history export csv leads" },
       { href: "/admin/inquiries", label: "Inquiries", icon: InquiriesIcon, keywords: "leads inbox clients contact" },
     ],
@@ -86,6 +88,7 @@ export const ADMIN_CREATE_ACTIONS: AdminNavItem[] = [
   { href: "/admin/projects/new", label: "New project", icon: PlusIcon, keywords: "create add work" },
   { href: "/admin/blog/new", label: "New blog post", icon: PlusIcon, keywords: "create add write" },
   { href: "/admin/services/new", label: "New service", icon: PlusIcon, keywords: "create add" },
+  { href: "/admin/shop/new", label: "New shop product", icon: PlusIcon, keywords: "create add digital download book comic" },
   { href: "/admin/testimonials/new", label: "New testimonial", icon: PlusIcon, keywords: "create add quote" },
 ];
 
