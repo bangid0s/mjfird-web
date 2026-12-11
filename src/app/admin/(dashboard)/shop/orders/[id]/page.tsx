@@ -7,6 +7,9 @@ import CopyTextButton from "@/components/admin/CopyTextButton";
 import ActionForm from "@/components/admin/shop/ActionForm";
 import ConfirmButton from "@/components/admin/shop/ConfirmButton";
 import { markShopOrderDelivered, markShopOrderRefunded, markShopOrderShipped } from "@/lib/admin/shop-actions";
+import QuickReplies from "@/components/admin/QuickReplies";
+import { shopReplyGroups } from "@/lib/admin/reply-templates";
+import { SITE_URL } from "@/lib/site-url";
 import { countryName } from "@/lib/shop/countries";
 import { formatUsd } from "@/lib/shop/format";
 import { addressLines } from "@/lib/shop/notify";
@@ -27,9 +30,10 @@ const FULFILLMENT: Record<string, string> = { unfulfilled: "To ship", shipped: "
 export default async function ShopOrderPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = await params;
   const supabase = await createClient();
-  const [{ data: orderRow }, { data: itemRows }] = await Promise.all([
+  const [{ data: orderRow }, { data: itemRows }, { data: me }] = await Promise.all([
     supabase.from("shop_orders").select("*").eq("id", id).maybeSingle(),
     supabase.from("shop_order_items").select("*").eq("order_id", id),
+    supabase.from("profile").select("name").limit(1).maybeSingle(),
   ]);
   if (!orderRow) notFound();
   const order = orderRow as ShopOrderRow;
@@ -65,6 +69,12 @@ export default async function ShopOrderPage({ params }: { params: Promise<{ id: 
             Ordered {dateTime(order.created_at)}
             {order.paid_at ? ` · paid ${dateTime(order.paid_at)}` : ""}
           </p>
+          {order.contact_email && (
+            <QuickReplies
+              groups={shopReplyGroups(order, ((me?.name as string | undefined) ?? "").trim() || "MJFIRD", SITE_URL)}
+              mailto={`mailto:${order.contact_email}?subject=${encodeURIComponent(`Your order MJFS-${order.ref}`)}`}
+            />
+          )}
         </FieldSection>
 
         <FieldSection title="Items">

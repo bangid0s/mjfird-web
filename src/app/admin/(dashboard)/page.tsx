@@ -17,6 +17,10 @@ import {
   TestimonialsIcon,
 } from "@/components/admin/AdminIcons";
 import { ADMIN_CREATE_ACTIONS } from "@/components/admin/admin-nav";
+import PipelineBoard from "@/components/admin/PipelineBoard";
+import { commissionPipeline, daysAgoIso, DONE_WINDOW_DAYS, shopPipeline } from "@/lib/admin/pipeline";
+import type { CommissionRequestRow } from "@/lib/supabase/types";
+import type { ShopOrderRow } from "@/lib/shop/types";
 
 export default async function AdminDashboardPage() {
   const supabase = await createClient();
@@ -44,6 +48,9 @@ export default async function AdminDashboardPage() {
     pendingRequests,
     unpaidRequests,
     activeRequests,
+    openRequests,
+    doneRequests,
+    openShopOrders,
   ] = await Promise.all([
     count("projects"),
     count("projects", { status: "draft" }),
@@ -59,6 +66,26 @@ export default async function AdminDashboardPage() {
     count("commission_requests", { status: "pending" }),
     count("commission_requests", { status: "awaiting_payment" }),
     count("commission_requests", { status: ["in_progress", "delivered"] }),
+    supabase
+      .from("commission_requests")
+      .select("*")
+      .in("status", ["pending", "awaiting_payment", "in_progress", "delivered"])
+      .order("created_at")
+      .limit(200),
+    supabase
+      .from("commission_requests")
+      .select("*")
+      .eq("status", "completed")
+      .gte("updated_at", daysAgoIso(DONE_WINDOW_DAYS))
+      .limit(50),
+    // Shop tables arrive with 0058; without them this just comes back empty.
+    supabase
+      .from("shop_orders")
+      .select("id, ref, status, contact_email, created_at, paid_at, shipped_at, fulfillment_status, total")
+      .in("status", ["awaiting_payment", "paid"])
+      .gte("created_at", daysAgoIso(120))
+      .order("created_at")
+      .limit(200),
   ]);
 
   const n = (r: { count: number | null }) => r.count ?? 0;
@@ -117,7 +144,13 @@ export default async function AdminDashboardPage() {
   ].filter(Boolean) as string[];
 
   const latest = (recentInquiries.data as InquiryRow[]) ?? [];
-  const firstName = (profile.data?.name as string | undefined)?.split(/[\s.]+/)[0];
+  // Full name as written in Profile (e.g. "M.J Fird"); splitting on dots left just "M".
+  const displayName = ((profile.data?.name as string | undefined) ?? "").trim();
+  const commissionBoard = commissionPipeline([
+    ...((openRequests.data as CommissionRequestRow[] | null) ?? []),
+    ...((doneRequests.data as CommissionRequestRow[] | null) ?? []),
+  ]);
+  const shopBoard = shopPipeline((openShopOrders.data as ShopOrderRow[] | null) ?? []);
   const today = new Intl.DateTimeFormat("en-GB", {
     weekday: "long",
     day: "numeric",
@@ -133,7 +166,8 @@ export default async function AdminDashboardPage() {
           <p className="mb-2 text-body-sm text-ink-faint">{today}</p>
           <h1 className="display-md">
             {greeting()}
-            {firstName ? `, ${firstName}` : ""}.
+            {displayName ? `, ${displayName}` : ""}
+            {displayName.endsWith(".") ? "" : "."}
           </h1>
           <p className="mt-3 max-w-lg text-body text-ink-muted">
             {waiting.length > 0
@@ -210,6 +244,20 @@ export default async function AdminDashboardPage() {
           })}
         </div>
       </div>
+
+      {/* Order pipelines: where every order is, and which ones are stuck */}
+      <PipelineBoard
+        title="Commission pipeline"
+        columns={commissionBoard}
+        viewAllHref="/admin/requests"
+        empty="No open commissions. New requests will show up here."
+      />
+      <PipelineBoard
+        title="Shop orders"
+        columns={shopBoard}
+        viewAllHref="/admin/shop"
+        empty="No shop orders in the last few weeks."
+      />
 
       <div className="grid gap-10 lg:grid-cols-[1fr_20rem]">
         {/* Latest inquiries */}
