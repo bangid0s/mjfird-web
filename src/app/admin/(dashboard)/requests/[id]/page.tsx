@@ -18,6 +18,8 @@ import { safeDeliveryUrl } from "@/lib/commissions/delivery-link";
 import Link from "next/link";
 import { parseStoredRoles } from "@/lib/discord/perks";
 import { markRequestNotificationsRead } from "@/lib/notifications/read";
+import { commissionReplyGroups } from "@/lib/admin/reply-templates";
+import { SITE_URL } from "@/lib/site-url";
 import type { CommissionMessageRow, CommissionRequestRow, TestimonialRow } from "@/lib/supabase/types";
 
 function Panel({ title, action, children }: { title: string; action?: React.ReactNode; children: React.ReactNode }) {
@@ -40,7 +42,7 @@ export default async function AdminRequestPage({ params }: { params: Promise<{ i
   const req = data as CommissionRequestRow;
   await markRequestNotificationsRead(supabase, id);
 
-  const [{ data: msgs }, refs, deliveries, { data: reviewRow }, { data: clientProfile }, { data: discordRow }] = await Promise.all([
+  const [{ data: msgs }, refs, deliveries, { data: reviewRow }, { data: clientProfile }, { data: discordRow }, { data: me }] = await Promise.all([
     supabase.from("commission_messages").select("*").eq("request_id", id).order("created_at"),
     signFiles(supabase, req.reference_paths),
     signFiles(supabase, req.delivery_paths),
@@ -51,7 +53,9 @@ export default async function AdminRequestPage({ params }: { params: Promise<{ i
       .select("discord_username, discord_user_id, in_guild, past_client, synced_at, roles")
       .eq("client_id", req.client_id)
       .maybeSingle(),
+    supabase.from("profile").select("name").limit(1).maybeSingle(),
   ]);
+  const replyGroups = commissionReplyGroups(req, ((me?.name as string | undefined) ?? "").trim() || "MJFIRD", SITE_URL);
   const work = workStagesOf(req);
   const verifiedDiscord = discordRow as {
     discord_username: string;
@@ -137,6 +141,7 @@ export default async function AdminRequestPage({ params }: { params: Promise<{ i
               viewer="admin"
               artistName="You"
               clientName={req.contact_name}
+              templates={replyGroups}
             />
           </Panel>
         </div>
