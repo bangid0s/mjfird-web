@@ -6,6 +6,7 @@ import DanceMediaList from "@/components/admin/DanceMediaList";
 import BattlesList from "@/components/admin/BattlesList";
 import PageHeader from "@/components/admin/PageHeader";
 import UploadInput from "@/components/admin/UploadInput";
+import { DANCE_RECORD_CATEGORIES } from "@/lib/dance-record";
 import type { DanceMediaRow, BattleRow } from "@/lib/supabase/types";
 
 export default async function AdminDancePage() {
@@ -22,7 +23,7 @@ export default async function AdminDancePage() {
           title="Dance media"
           description={
             <>
-              The reel, stills and battle record shown on /dance. Add rows below, edit inline, drag to reorder.
+              The reel, stills and dance record (achievements, judging, teaching, organizing) shown on /dance. Add rows below, edit inline, drag to reorder.
               The page&rsquo;s heading and intro are under{" "}
               <Link href="/admin/pages/dance" className="font-medium text-ink underline underline-offset-4">
                 Dance page
@@ -59,23 +60,44 @@ export default async function AdminDancePage() {
         <DanceMediaList media={(media as DanceMediaRow[]) ?? []} />
       </section>
 
-      <section>
-        <h2 className="mb-6 text-body font-semibold text-ink">Battle record</h2>
+      {DANCE_RECORD_CATEGORIES.map((category) => {
+        const rows = ((battles as BattleRow[]) ?? []).filter(
+          (b) => (b.category ?? "achievement") === category.value,
+        );
+        return (
+          <section key={category.value}>
+            <h2 className="mb-1 text-body font-semibold text-ink">{category.label}</h2>
+            <p className="mb-6 text-body-sm text-ink-muted">
+              Shown on /dance under &ldquo;{category.title}&rdquo;, newest year first. Empty sections are hidden.
+            </p>
 
-        <form action={createBattle} className="mb-8 grid grid-cols-[100px_1fr_1fr_auto] items-end gap-3">
-          <input name="year" placeholder="2026" className={fieldInputClasses} />
-          <input name="event" placeholder="Event name" className={fieldInputClasses} />
-          <input name="result" placeholder="1st — 2v2" className={fieldInputClasses} />
-          <button
-            type="submit"
-            className="bg-accent px-4 py-3 text-body-sm font-medium text-accent-ink"
-          >
-            Add
-          </button>
-        </form>
+            <form action={createBattle} className="mb-8 grid grid-cols-[80px_1fr_1fr_auto] items-end gap-3">
+              <input type="hidden" name="category" value={category.value} />
+              <input name="year" aria-label="Year" placeholder="2026" className={fieldInputClasses} />
+              <input
+                name="event"
+                aria-label="Event"
+                placeholder={category.eventPlaceholder}
+                className={fieldInputClasses}
+              />
+              <input
+                name="result"
+                aria-label={category.detailLabel}
+                placeholder={category.detailPlaceholder}
+                className={fieldInputClasses}
+              />
+              <button
+                type="submit"
+                className="bg-accent px-4 py-3 text-body-sm font-medium text-accent-ink"
+              >
+                Add
+              </button>
+            </form>
 
-        <BattlesList battles={(battles as BattleRow[]) ?? []} />
-      </section>
+            <BattlesList battles={rows} />
+          </section>
+        );
+      })}
     </div>
   );
 }

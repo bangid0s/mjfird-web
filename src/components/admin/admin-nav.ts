@@ -56,7 +56,7 @@ export const ADMIN_NAV: AdminNavGroup[] = [
       { href: "/admin/services", label: "Services", icon: ServicesIcon, keywords: "offer pricing packages commissions" },
       { href: "/admin/blog", label: "Blog", icon: BlogIcon, keywords: "posts articles writing" },
       { href: "/admin/testimonials", label: "Testimonials", icon: TestimonialsIcon, keywords: "quotes reviews" },
-      { href: "/admin/dance", label: "Dance media", icon: DanceIcon, keywords: "battles videos breaking reel" },
+      { href: "/admin/dance", label: "Dance media", icon: DanceIcon, keywords: "battles achievements judge teacher workshop organizer events videos breaking reel" },
     ],
   },
   {
