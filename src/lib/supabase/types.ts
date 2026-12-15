@@ -118,11 +118,15 @@ export type DanceMediaRow = {
   created_at: string;
 };
 
+export type DanceRecordCategory = "achievement" | "judge" | "teacher" | "organizer";
+
 export type BattleRow = {
   id: string;
   year: string;
   event: string;
   result: string | null;
+  /** Missing until migration 0060 is applied; treat as "achievement". */
+  category?: DanceRecordCategory | null;
   sort_order: number;
   created_at: string;
 };

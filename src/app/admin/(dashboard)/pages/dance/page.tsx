@@ -20,7 +20,7 @@ export default async function AdminDancePageText({ searchParams }: { searchParam
           title="Heading"
           description={
             <>
-              The reel, stills and battle record are managed in{" "}
+              The reel, stills and dance record are managed in{" "}
               <Link href="/admin/dance" className="font-medium text-ink underline underline-offset-4">
                 Dance media
               </Link>
