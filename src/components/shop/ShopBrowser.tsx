@@ -36,6 +36,9 @@ export default function ShopBrowser({ products }: { products: ShopBrowserProduct
     return (Object.keys(KIND_LABEL) as (keyof typeof KIND_LABEL)[]).filter((k) => present.has(k)).map((k) => KIND_LABEL[k]);
   }, [products]);
 
+  // Catalogue number: fixed by the admin's order, so it doesn't reshuffle on sort.
+  const catalogueNo = useMemo(() => new Map(products.map((p, i) => [p.id, i])), [products]);
+
   const visible = useMemo(() => {
     const filtered = kind === "All" ? products : products.filter((p) => KIND_LABEL[p.kind ?? "digital"] === kind);
     const order = filtered.map((p, i) => ({ p, i }));
@@ -84,7 +87,7 @@ export default function ShopBrowser({ products }: { products: ShopBrowserProduct
         </div>
       </div>
 
-      <div className="grid grid-cols-2 gap-x-4 gap-y-10 sm:gap-x-6 sm:gap-y-14 lg:grid-cols-3 lg:gap-x-8">
+      <div className="grid grid-cols-2 gap-3 sm:gap-5 lg:grid-cols-3 lg:gap-6">
         <AnimatePresence mode="popLayout" initial={false}>
           {visible.map((product, i) => (
             <motion.div
@@ -94,8 +97,9 @@ export default function ShopBrowser({ products }: { products: ShopBrowserProduct
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
               transition={{ duration: 0.34, ease: easeFreeze }}
+              className="h-full"
             >
-              <ProductCard product={product} priority={i < 3} />
+              <ProductCard product={product} index={catalogueNo.get(product.id) ?? i} priority={i < 3} />
             </motion.div>
           ))}
         </AnimatePresence>
