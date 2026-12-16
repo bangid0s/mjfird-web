@@ -1,5 +1,7 @@
 "use server";
 
+import { parseGallery } from "@/lib/admin/form-parse";
+import { isVideoFile, isYouTubeUrl } from "@/lib/media";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
@@ -30,8 +32,8 @@ function friendly(message: string) {
   if (message.includes("weight_grams") || message.includes("customs_description") || message.includes("shop_products_kind_check")) {
     return "Physical products need the shop update. Apply supabase/migrations/0059_shop_physical.sql in Supabase, then try again.";
   }
-  if (/column .*\b(details|note)\b/.test(message) || /'(details|note)' column/.test(message)) {
-    return "Product details and notes need the shop update. Apply supabase/migrations/0061_shop_product_tabs.sql in Supabase, then try again.";
+  if (/column .*\b(details|note|gallery)\b/.test(message) || /'(details|note|gallery)' column/.test(message)) {
+    return "Product details, notes and extra images need the shop update. Apply supabase/migrations/0061_shop_product_tabs.sql in Supabase, then try again.";
   }
   return message;
 }
@@ -76,6 +78,7 @@ function parseProduct(formData: FormData) {
     details: String(formData.get("details") ?? "").trim(),
     note: String(formData.get("note") ?? "").trim(),
     cover_url: String(formData.get("cover_url") ?? "").trim() || null,
+    gallery: parseGallery(String(formData.get("gallery") ?? "")).filter((image) => !isVideoFile(image.url) && !isYouTubeUrl(image.url)),
     status: formData.get("status") === "published" ? "published" : "draft",
     sort_order: Number.parseInt(String(formData.get("sort_order") ?? "0"), 10) || 0,
     updated_at: new Date().toISOString(),

@@ -725,3 +725,13 @@ html[data-cursor="custom"] [contenteditable="true"] {
     transform: none;
   }
 }
+
+/* Product gallery: the next image fades in over the last. */
+@keyframes img-in {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
