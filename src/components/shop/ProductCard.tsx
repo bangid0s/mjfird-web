@@ -64,7 +64,7 @@ export default function ProductCard({ product, index, priority = false }: { prod
 
       {/* Plate: matted cover */}
       <div className="relative p-2.5 transition-[padding] duration-[var(--duration-expressive)] ease-[var(--ease-freeze)] sm:p-4 sm:group-hover:p-2.5">
-        <div className="relative aspect-[4/5] overflow-hidden bg-bg-raised-2">
+        <div className="relative aspect-square overflow-hidden bg-bg-raised-2">
           {product.cover_url ? (
             // eslint-disable-next-line @next/next/no-img-element
             <img
