@@ -13,6 +13,8 @@ export type ShopProductRow = {
   /** Note tab: what to know before buying. */
   note: string;
   cover_url: string | null;
+  /** Extra images shown after the cover on the product page. */
+  gallery: { url: string; alt: string }[];
   format_note: string;
   price: string | number;
   currency: "USD";
