@@ -1,4 +1,6 @@
 import { normalizeMediaUrl } from "@/lib/media";
+import { normalizeNavHref } from "@/lib/nav-links";
+import { SITE_HOST } from "@/lib/site-url";
 import { normalizeHeroHref } from "@/lib/hero-cta";
 import { normalizeGaId } from "@/lib/analytics";
 import { parseFaq, parseMonthlySlots } from "@/lib/admin/site-settings-columns";
@@ -58,13 +60,14 @@ function parseStats(raw: string) {
 }
 
 function parseNavLinks(raw: string) {
-  // One link per line: "Label|/path"
+  // One link per line: "Label|/path". "shop" or a full URL on this site is
+  // turned into "/shop" rather than silently dropped.
   return linesToList(raw)
     .map((line) => {
       const [label, href] = line.split("|").map((s) => s.trim());
-      return { label: label ?? "", href: href ?? "" };
+      return { label: label ?? "", href: normalizeNavHref(href ?? "", SITE_HOST) };
     })
-    .filter((l) => l.label && l.href.startsWith("/"));
+    .filter((l) => l.label && l.href);
 }
 
 function parseProcessSteps(raw: string) {
