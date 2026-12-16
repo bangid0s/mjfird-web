@@ -33,7 +33,7 @@ function friendly(message: string) {
     return "Physical products need the shop update. Apply supabase/migrations/0059_shop_physical.sql in Supabase, then try again.";
   }
   if (/column .*\b(details|note|gallery)\b/.test(message) || /'(details|note|gallery)' column/.test(message)) {
-    return "Product details, notes and extra images need the shop update. Apply supabase/migrations/0061_shop_product_tabs.sql in Supabase, then try again.";
+    return "This needs the latest shop update. Apply supabase/migrations/0061_shop_product_tabs.sql and 0062_shop_product_gallery.sql in Supabase (both are safe to run again), then try again.";
   }
   return message;
 }

@@ -9,10 +9,3 @@ comment on column public.shop_products.details is
   'Product details tab: one spec per line, "Label: value" lines show as a table.';
 comment on column public.shop_products.note is
   'Note tab: what the buyer should know before buying (licence, colours, delivery).';
-
--- Extra product images, shown after the cover on the product page:
--- [{ "url": "...", "alt": "..." }], in display order.
-alter table public.shop_products add column if not exists gallery jsonb not null default '[]'::jsonb;
-
-comment on column public.shop_products.gallery is
-  'Extra product images after the cover: [{url, alt}], in display order.';
