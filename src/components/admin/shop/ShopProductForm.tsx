@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Field, FieldSection, fieldInputClasses } from "@/components/admin/Field";
+import GalleryUploader from "@/components/admin/GalleryUploader";
 import ImageUploader from "@/components/admin/ImageUploader";
 import SubmitButton, { FormActions } from "@/components/admin/SubmitButton";
 import type { ShopProductKind, ShopProductRow } from "@/lib/shop/types";
@@ -86,6 +87,11 @@ export default function ShopProductForm({
           <input name="format_note" defaultValue={product?.format_note ?? ""} className={fieldInputClasses} />
         </Field>
         <ImageUploader name="cover_url" label="Cover image — shown publicly, so use a preview, not the full art" initialUrl={product?.cover_url} />
+        <GalleryUploader
+          name="gallery"
+          label="More images — shown after the cover on the product page: details, back, mockups, page spreads. Drop several at once; use the arrows to reorder"
+          initial={product?.gallery}
+        />
       </FieldSection>
 
       <FieldSection title="Price and visibility" description="Prices are in USD, the currency PayPal checkout uses.">

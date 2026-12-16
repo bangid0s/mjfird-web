@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import BuyPanel, { type BuyState } from "@/components/shop/BuyPanel";
 import CartLink from "@/components/shop/CartLink";
+import ProductGallery from "@/components/shop/ProductGallery";
 import ProductTabs from "@/components/shop/ProductTabs";
 import { buildProductTabs } from "@/components/shop/productTabContent";
 import { getUser } from "@/lib/auth/session";
@@ -52,6 +53,14 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
   }
 
   const tabs = buildProductTabs(product);
+  // Cover first, then the extra images in the order set in admin.
+  const images = [
+    ...(product.cover_url ? [{ url: product.cover_url, alt: product.title }] : []),
+    ...(Array.isArray(product.gallery) ? product.gallery : []).map((image, i) => ({
+      url: image.url,
+      alt: image.alt || `${product.title}, image ${i + 2}`,
+    })),
+  ];
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-10 sm:pt-14">
@@ -62,12 +71,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
         <CartLink />
       </div>
       <div className="grid gap-10 lg:grid-cols-[minmax(0,5fr)_minmax(0,4fr)] lg:gap-16">
-        <div className="relative aspect-[3/4] overflow-hidden bg-bg-raised-2">
-          {product.cover_url ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img src={product.cover_url} alt={product.title} className="h-full w-full object-cover" />
-          ) : null}
-        </div>
+        <ProductGallery images={images} />
         <div className="flex flex-col gap-8 lg:sticky lg:top-28 lg:self-start">
           <header className="flex flex-col gap-3">
             <h1 className="display-md text-balance">{product.title}</h1>
