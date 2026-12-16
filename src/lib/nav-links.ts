@@ -1,10 +1,6 @@
 export type NavLink = { label: string; href: string };
 
-/**
- * The bar shows the first `max` links; the rest go to a "More" menu (desktop)
- * and the sheet (phone). One link over the limit still fits on the bar: a
- * "More" menu holding a single link would hide it for nothing.
- */
+/** The bar shows the first few links; everything else overflows into the menu sheet. */
 export function partitionNavLinks(links: NavLink[], max = 5): { primary: NavLink[]; overflow: NavLink[] } {
   const seen = new Set<string>();
   const unique = links.filter((l) => {
@@ -12,7 +8,6 @@ export function partitionNavLinks(links: NavLink[], max = 5): { primary: NavLink
     seen.add(l.href);
     return true;
   });
-  if (unique.length <= max + 1) return { primary: unique, overflow: [] };
   return { primary: unique.slice(0, max), overflow: unique.slice(max) };
 }
 
