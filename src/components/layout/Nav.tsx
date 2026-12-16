@@ -47,8 +47,8 @@ export default function Nav({
   const lastY = useRef(0);
   const progressRef = useRef<HTMLSpanElement>(null);
   const pathname = usePathname();
-  // The bar carries up to six links; the rest live in the sheet
-  // and the footer.
+  // The bar carries up to six links (seven if that is all there are); the
+  // rest sit under "More" on desktop, and in the sheet and the footer.
   const { primary, overflow } = partitionNavLinks(links, 6);
   const sheetLinks = [...primary, ...overflow];
   // Services is pulled out of the phone list and shown as the CTA button.
@@ -139,7 +139,8 @@ export default function Nav({
 
           <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex xl:gap-8">
             {primary.map((link) => {
-              const active = pathname === link.href;
+              // A section stays lit on its sub-pages: /shop on /shop/cart.
+              const active = pathname === link.href || (link.href !== "/" && pathname.startsWith(`${link.href}/`));
               return (
                 <Link
                   key={link.href}
@@ -162,6 +163,7 @@ export default function Nav({
                 </Link>
               );
             })}
+            {overflow.length > 0 && <MoreMenu links={overflow} pathname={pathname} />}
           </nav>
 
           <div className="flex shrink-0 items-center gap-4 lg:gap-5">
@@ -310,5 +312,87 @@ export default function Nav({
         )}
       </AnimatePresence>
     </header>
+  );
+}
+
+/* Desktop overflow: links past the bar's limit, so none is ever unreachable. */
+function MoreMenu({ links, pathname }: { links: NavLink[]; pathname: string }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const active = links.some((link) => link.href === pathname);
+
+  const [route, setRoute] = useState(pathname);
+  if (route !== pathname) {
+    setRoute(pathname);
+    setOpen(false);
+  }
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointer = (e: PointerEvent) => {
+      if (!ref.current?.contains(e.target as Node)) setOpen(false);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("pointerdown", onPointer);
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.removeEventListener("pointerdown", onPointer);
+      document.removeEventListener("keydown", onKey);
+    };
+  }, [open]);
+
+  return (
+    <div ref={ref} className="relative">
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-haspopup="true"
+        onClick={() => setOpen((v) => !v)}
+        data-cursor="view"
+        className={cn(
+          "label relative inline-flex items-center gap-1.5 py-1 transition-colors duration-[var(--duration-fast)]",
+          active || open ? "text-ink" : "hover:text-ink",
+        )}
+      >
+        More
+        <span aria-hidden="true" className={cn("text-[9px] transition-transform duration-[var(--duration-fast)]", open && "rotate-180")}>
+          ▼
+        </span>
+        {active && <span className="absolute -bottom-0.5 left-0 h-px w-full bg-accent" />}
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.ul
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2, ease: easeFreeze }}
+            className="absolute left-1/2 top-full mt-4 min-w-48 -translate-x-1/2 border border-line bg-bg py-2 shadow-[var(--shadow-lg)]"
+          >
+            {links.map((link) => {
+              const current = pathname === link.href;
+              return (
+                <li key={link.href}>
+                  <Link
+                    href={link.href}
+                    aria-current={current ? "page" : undefined}
+                    onClick={() => setOpen(false)}
+                    className={cn(
+                      "label flex items-center justify-between gap-4 px-4 py-2.5 transition-colors hover:bg-bg-raised hover:text-ink",
+                      current && "text-ink",
+                    )}
+                  >
+                    {link.label}
+                    {current && <span aria-hidden="true" className="h-1.5 w-1.5 bg-accent" />}
+                  </Link>
+                </li>
+              );
+            })}
+          </motion.ul>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }

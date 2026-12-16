@@ -139,6 +139,7 @@ export const defaultNavLinks = [
   { label: "About", href: "/about" },
   { label: "Dance", href: "/dance" },
   { label: "Gallery", href: "/gallery" },
+  { label: "Shop", href: "/shop" },
   { label: "Blog", href: "/blog" },
   { label: "Contact", href: "/contact" },
 ];
