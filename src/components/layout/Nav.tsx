@@ -49,7 +49,8 @@ export default function Nav({
   const pathname = usePathname();
   // The bar carries up to six links (seven if that is all there are); the
   // rest sit under "More" on desktop, and in the sheet and the footer.
-  const { primary, overflow } = partitionNavLinks(links, 6);
+  // A "More" menu holding a single link would hide it for nothing.
+  const { primary, overflow } = partitionNavLinks(links, links.length <= 7 ? 7 : 6);
   const sheetLinks = [...primary, ...overflow];
   // Services is pulled out of the phone list and shown as the CTA button.
   const ctaLink = sheetLinks.find((link) => link.href === "/services");
