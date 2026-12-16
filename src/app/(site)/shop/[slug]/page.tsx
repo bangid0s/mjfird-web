@@ -3,6 +3,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import BuyPanel, { type BuyState } from "@/components/shop/BuyPanel";
 import CartLink from "@/components/shop/CartLink";
+import ProductTabs from "@/components/shop/ProductTabs";
+import { buildProductTabs } from "@/components/shop/productTabContent";
 import { getUser } from "@/lib/auth/session";
 import { readPaypalSandboxConfig } from "@/lib/payments/config";
 import { getPublishedProduct } from "@/lib/shop/data";
@@ -49,10 +51,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
     state = owned === true ? { kind: "owned" } : paypal ? { kind: "checkout", paypalClientId: paypal.publicClientId } : { kind: "unavailable" };
   }
 
-  const paragraphs = product.description
-    .split(/\n{2,}/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const tabs = buildProductTabs(product);
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-10 sm:pt-14">
@@ -76,15 +75,7 @@ export default async function ProductPage({ params }: { params: Promise<{ slug: 
             {product.format_note ? <p className="meta">{product.format_note}</p> : null}
           </header>
           <BuyPanel productId={product.id} price={product.price} productKind={product.kind ?? "digital"} stock={product.stock ?? null} state={state} />
-          {paragraphs.length ? (
-            <div className="flex flex-col gap-4 text-body text-pretty text-ink-muted">
-              {paragraphs.map((p, i) => (
-                <p key={i} className="whitespace-pre-line">
-                  {p}
-                </p>
-              ))}
-            </div>
-          ) : null}
+          <ProductTabs tabs={tabs} />
         </div>
       </div>
     </div>

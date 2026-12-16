@@ -8,6 +8,10 @@ export type ShopProductRow = {
   title: string;
   summary: string;
   description: string;
+  /** Product details tab. One spec per line; "Label: value" lines become a table. */
+  details: string;
+  /** Note tab: what to know before buying. */
+  note: string;
   cover_url: string | null;
   format_note: string;
   price: string | number;
