@@ -1,16 +1,25 @@
 import type { Metadata } from "next";
-import SmartImage from "@/components/media/SmartImage";
 import SectionHeader from "@/components/ui/SectionHeader";
 import VideoEmbed from "@/components/media/VideoEmbed";
 import Reveal from "@/components/motion/Reveal";
+import MagneticButton from "@/components/ui/MagneticButton";
+import StillsGrid from "@/components/dance/StillsGrid";
 import { getDanceMedia, getBattles } from "@/lib/data/dance";
 import { getSiteSettings } from "@/lib/data/site-settings";
-import { DANCE_RECORD_CATEGORIES } from "@/lib/dance-record";
+import { DANCE_RECORD_CATEGORIES, isWin, splitDanceResult } from "@/lib/dance-record";
 
 export const metadata: Metadata = {
   title: "Dance",
   description:
     "MJFIRD's breaking reel, stills, battle achievements, and experience as a judge, teacher, and event organizer.",
+};
+
+// The at-a-glance index fills one row on a wide screen however many sections have entries.
+const INDEX_COLS: Record<number, string> = {
+  1: "grid-cols-1",
+  2: "grid-cols-2",
+  3: "grid-cols-2 lg:grid-cols-3",
+  4: "grid-cols-2 lg:grid-cols-4",
 };
 
 export default async function DancePage() {
@@ -19,7 +28,8 @@ export default async function DancePage() {
     getBattles(),
     getSiteSettings(),
   ]);
-  const stills = media.filter((m) => m.kind === "photo");
+  // Entries without a URL are placeholders: a visitor should never see an empty frame.
+  const stills = media.filter((m) => m.kind === "photo" && m.url);
   const videos = media.filter((m) => m.kind === "video" && m.url);
   const [featured, ...moreVideos] = videos;
   // Each section runs newest year first. Ties keep their saved sort_order
@@ -34,153 +44,152 @@ export default async function DancePage() {
 
   return (
     <div>
-      <div className="container-page pb-12 pt-14 sm:pt-20">
+      <div className="container-page pb-10 pt-14 sm:pt-20">
         <SectionHeader
           index={1}
           as="h1"
           eyebrow={settings.danceSectionEyebrow}
           title={settings.danceSectionTitle}
           description={settings.danceIntro}
+          className="mb-0 sm:mb-0"
         />
       </div>
 
-      {/* Featured reel */}
-      <Reveal className="container-page pb-16">
-        {featured ? (
-          <figure>
-            <div className="aspect-video w-full overflow-hidden rounded-[var(--radius-lg)] border border-line bg-bg-raised-2">
-              <VideoEmbed url={featured.url} title={featured.caption || "Reel"} />
-            </div>
-            {featured.caption && (
-              <figcaption className="meta mt-3">{featured.caption}</figcaption>
-            )}
-          </figure>
-        ) : (
-          <div
-            data-cursor="play"
-            className="flex aspect-video w-full items-center justify-center rounded-[var(--radius-lg)] border border-dashed border-line bg-bg-raised/50"
-          >
-            <span className="max-w-sm px-6 text-center text-body-sm text-ink-faint">
-              Add a video in Admin → Dance (YouTube link works) and it lands here
-            </span>
+      {/* Featured reel. Hidden until there is one: an empty frame tells a visitor nothing. */}
+      {featured && (
+        <Reveal as="figure" className="container-page pb-[var(--space-block)]">
+          <div className="aspect-video w-full overflow-hidden border border-line bg-bg-raised-2">
+            <VideoEmbed url={featured.url} title={featured.caption || "Reel"} />
           </div>
-        )}
-      </Reveal>
+          {featured.caption && <figcaption className="meta mt-3">{featured.caption}</figcaption>}
+        </Reveal>
+      )}
 
-      {/* More footage */}
       {moreVideos.length > 0 && (
-        <div className="container-page pb-16">
-          <h2 className="eyebrow mb-6">More footage</h2>
+        <section aria-labelledby="dance-footage" className="container-page pb-[var(--space-block)]">
+          <h2 id="dance-footage" className="display-sm mb-6">
+            More footage
+          </h2>
           <div className="grid gap-x-5 gap-y-8 sm:grid-cols-2 lg:grid-cols-3">
             {moreVideos.map((video, i) => (
               <Reveal as="figure" key={`${video.url}-${i}`} delay={(i % 3) * 60}>
-                <div className="aspect-video w-full overflow-hidden rounded-[var(--radius-md)] border border-line bg-bg-raised-2">
+                <div className="aspect-video w-full overflow-hidden border border-line bg-bg-raised-2">
                   <VideoEmbed url={video.url} title={video.caption} />
                 </div>
-                {video.caption && (
-                  <figcaption className="meta mt-2.5 truncate">{video.caption}</figcaption>
-                )}
+                {video.caption && <figcaption className="meta mt-2.5 truncate">{video.caption}</figcaption>}
               </Reveal>
             ))}
           </div>
-        </div>
+        </section>
       )}
 
-      {/* Stills */}
       {stills.length > 0 && (
-        <div className="container-page pb-[var(--space-section)]">
-          <h2 className="eyebrow mb-6">Stills</h2>
-          <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-            {stills.map((still, i) => (
-              <Reveal
-                key={i}
-                delay={(i % 4) * 50}
-                className="group relative aspect-square w-full overflow-hidden rounded-[var(--radius-md)] border border-line bg-bg-raised-2"
-              >
-                {still.url ? (
-                  <SmartImage
-                    src={still.url}
-                    alt={still.caption}
-                    sizes="(min-width: 640px) 25vw, 50vw"
-                    className="object-cover transition-transform duration-[var(--duration-expressive)] ease-[var(--ease-freeze)] group-hover:scale-[1.05]"
-                  />
-                ) : (
-                  <div className="absolute inset-0 bg-gradient-to-br from-bg-raised to-bg-raised-2" />
-                )}
-              </Reveal>
-            ))}
+        <section aria-labelledby="dance-stills" className="container-page pb-[var(--space-section)]">
+          <div className="mb-6 flex items-baseline justify-between gap-4">
+            <h2 id="dance-stills" className="display-sm">
+              Stills
+            </h2>
+            <span className="meta hidden sm:inline">Select a still to view it full size</span>
           </div>
-        </div>
+          <StillsGrid stills={stills.map(({ url, caption }) => ({ url, caption }))} />
+        </section>
       )}
 
       {recordSections.length > 0 && (
         <div className="border-t border-line bg-bg-raised/60">
           <div className="container-page py-[var(--space-section)]">
-            <SectionHeader eyebrow="Dance Record" title="On the record" />
+            <SectionHeader eyebrow="Dance record" title="On the record" className="sm:mb-12" />
 
-            {/* Jump links: one per section, with its entry count. */}
-            {recordSections.length > 1 && (
-              <nav aria-label="Dance record sections" className="mb-14 flex flex-wrap gap-2.5">
+            {/* The record at a glance. Each count is also a jump link to its list. */}
+            <nav aria-label="Dance record sections" className="mb-16 sm:mb-20">
+              <ul className={`grid border-l border-t border-line ${INDEX_COLS[recordSections.length] ?? INDEX_COLS[4]}`}>
                 {recordSections.map((section) => (
-                  <a
-                    key={section.value}
-                    href={`#${section.value}`}
-                    className="spec inline-flex items-center gap-2 border border-line px-3 py-1.5 text-ink-muted transition-colors hover:border-ink hover:text-ink"
-                  >
-                    {section.label}
-                    <span className="mono-meta text-ink-faint">{section.rows.length}</span>
-                  </a>
+                  <li key={section.value} className="border-b border-r border-line">
+                    <a
+                      href={`#${section.value}`}
+                      className="group flex h-full flex-col justify-between gap-6 p-4 transition-colors hover:bg-bg sm:p-6"
+                    >
+                      <span className="display-lg tabular-nums transition-colors group-hover:text-accent-strong">
+                        {section.rows.length}
+                      </span>
+                      <span className="label text-ink">{section.label}</span>
+                    </a>
+                  </li>
                 ))}
-              </nav>
-            )}
+              </ul>
+            </nav>
 
-            <div className="flex flex-col gap-16">
-              {recordSections.map((section) => (
-                <Reveal as="section" key={section.value} className="scroll-mt-28">
-                  <div id={section.value} className="mb-5 flex items-baseline justify-between gap-4">
-                    <div>
-                      <h3 className="eyebrow">{section.label}</h3>
-                      <p className="mt-2 text-body text-ink">{section.title}</p>
+            <div className="flex flex-col gap-16 sm:gap-20">
+              {recordSections.map((section) => {
+                const isAchievement = section.value === "achievement";
+                return (
+                  <section
+                    key={section.value}
+                    id={section.value}
+                    aria-labelledby={`${section.value}-title`}
+                    className="scroll-mt-28 lg:grid lg:grid-cols-[16rem_1fr] lg:gap-12"
+                  >
+                    <div className="mb-5 lg:mb-0 lg:pt-5">
+                      <h3 id={`${section.value}-title`} className="display-sm">
+                        {section.title}
+                      </h3>
+                      <p className="meta mt-1.5">{section.label}</p>
                     </div>
-                    <span className="mono-meta shrink-0 text-ink-faint">
-                      {String(section.rows.length).padStart(2, "0")}
-                    </span>
-                  </div>
-                  <table className="w-full border-collapse">
-                    <thead className="sr-only">
-                      <tr>
-                        <th scope="col">Year</th>
-                        <th scope="col">Event</th>
-                        <th scope="col">{section.detailLabel}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.rows.map((b, i) => (
-                        <tr
-                          key={`${b.year}-${b.event}-${i}`}
-                          className="border-t border-line last:border-b"
-                        >
-                          <td className="w-14 py-4 pr-3 align-top sm:w-20 sm:pr-4">
+
+                    <ol className="border-t border-line-strong">
+                      {section.rows.map((b, i) => {
+                        const { headline, detail } = splitDanceResult(b.result);
+                        const win = isAchievement && isWin(headline);
+                        return (
+                          <li
+                            key={`${b.year}-${b.event}-${i}`}
+                            className="grid grid-cols-[3.25rem_1fr_auto] items-baseline gap-x-3 border-b border-line py-5 sm:grid-cols-[5rem_1fr_auto] sm:gap-x-4"
+                          >
                             <span className="mono-meta">{b.year}</span>
-                          </td>
-                          <td className="py-4 pr-4 text-body text-ink">{b.event}</td>
-                          <td className="py-4 text-right align-top">
-                            {b.result && (
-                              <span className="spec inline-block border border-line px-2.5 py-1 text-ink">
-                                {b.result}
+                            <div className="min-w-0">
+                              <p className="text-body-lg text-pretty text-ink">{b.event}</p>
+                              {/* Achievements show the division here; other sections show the whole role. */}
+                              {(isAchievement ? detail : b.result) && (
+                                <p className="meta mt-1">{isAchievement ? detail : b.result}</p>
+                              )}
+                            </div>
+                            {isAchievement && headline ? (
+                              <span className="flex items-center gap-2 text-right font-[family-name:var(--font-display)] text-display-sm font-semibold tracking-tight text-ink">
+                                {win && <span aria-hidden="true" className="inline-block size-2.5 bg-accent" />}
+                                {headline}
                               </span>
+                            ) : (
+                              <span />
                             )}
-                          </td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </Reveal>
-              ))}
+                          </li>
+                        );
+                      })}
+                    </ol>
+                  </section>
+                );
+              })}
             </div>
           </div>
         </div>
       )}
+
+      {/* Booking: the record above is the pitch, this is what to do with it. */}
+      <section aria-labelledby="dance-booking" className="tone-invert">
+        <div className="container-page flex flex-col gap-8 py-[var(--space-section)] md:flex-row md:items-end md:justify-between">
+          <div className="max-w-xl">
+            <h2 id="dance-booking" className="display-md">
+              Need a judge, a teacher or a host?
+            </h2>
+            <p className="mt-4 text-body-lg text-pretty text-ink-muted">
+              I judge battles, teach foundations and footwork, and run events. Tell me the date, the city and
+              what you have in mind.
+            </p>
+          </div>
+          <MagneticButton href="/contact?topic=dance" variant="primary" size="lg" className="shrink-0">
+            Send a booking inquiry
+          </MagneticButton>
+        </div>
+      </section>
     </div>
   );
 }

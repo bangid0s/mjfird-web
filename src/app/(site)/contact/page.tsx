@@ -53,13 +53,19 @@ async function servicePrefill(params: { [key: string]: string | string[] | undef
   ].join("\n");
 }
 
+/* "Send a booking inquiry" on /dance lands here with ?topic=dance. */
+function topicPrefill(topic: string | string[] | undefined) {
+  if (topic !== "dance") return "";
+  return "Dance booking (judging / workshop / class / event):\nDate:\nCity / venue:\n\n";
+}
+
 export default async function ContactPage({
   searchParams,
 }: {
   searchParams: Promise<{ [key: string]: string | string[] | undefined }>;
 }) {
   const params = await searchParams;
-  const initialMessage = await servicePrefill(params);
+  const initialMessage = (await servicePrefill(params)) || topicPrefill(params.topic);
   const preselect = inquiryPreselect(params.type);
 
   return (

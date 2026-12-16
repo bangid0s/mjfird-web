@@ -53,3 +53,19 @@ export function parseDanceRecordCategory(value: unknown): DanceRecordCategory {
     ? (value as DanceRecordCategory)
     : "achievement";
 }
+
+/**
+ * Splits a record's detail ("1st — 2v2", "Judge - Kids 1v1") at its first dash
+ * into the headline part and the rest. A detail with no dash is all headline.
+ */
+export function splitDanceResult(result: string): { headline: string; detail: string } {
+  const trimmed = result.trim();
+  const match = trimmed.match(/^(.+?)\s+[—–-]\s+(.+)$/);
+  if (!match) return { headline: trimmed, detail: "" };
+  return { headline: match[1].trim(), detail: match[2].trim() };
+}
+
+/** A first place: "1st", "1st place", "Champion", "Winner". */
+export function isWin(headline: string): boolean {
+  return /^(1st|first|champion|winner)\b/i.test(headline.trim());
+}
