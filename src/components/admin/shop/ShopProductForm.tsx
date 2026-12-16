@@ -61,8 +61,26 @@ export default function ShopProductForm({
         <Field label="Summary — one line under the title, also used for link previews">
           <input name="summary" defaultValue={product?.summary ?? ""} className={fieldInputClasses} />
         </Field>
-        <Field label="Description — blank lines start a new paragraph">
+        <Field label="Description tab — the story of the product. Blank lines start a new paragraph">
           <textarea name="description" rows={8} defaultValue={product?.description ?? ""} className={`${fieldInputClasses} resize-y`} />
+        </Field>
+        <Field label="Product details tab — one per line. “Label: value” shows as a table, e.g. Size: A4 (21 × 29.7 cm)">
+          <textarea
+            name="details"
+            rows={5}
+            defaultValue={product?.details ?? ""}
+            className={`${fieldInputClasses} resize-y`}
+            placeholder={kind === "digital" ? "Pages: 84\nFormat: PDF + EPUB\nLanguage: English" : "Size: A4 (21 × 29.7 cm)\nPaper: 300gsm matte\nEdition: Open"}
+          />
+        </Field>
+        <Field label="Note tab — what to know before buying: licence, colours, delivery. Leave empty to hide the tab">
+          <textarea
+            name="note"
+            rows={4}
+            defaultValue={product?.note ?? ""}
+            className={`${fieldInputClasses} resize-y`}
+            placeholder={kind === "digital" ? "For personal use only. No refunds once the files are downloaded." : "Colours may look slightly different from your screen. Ships within 3–5 working days."}
+          />
         </Field>
         <Field label={kind === "digital" ? "What's included — e.g. PDF + EPUB, 84 pages" : "Format — e.g. A4 giclée print on 300gsm paper, unframed"}>
           <input name="format_note" defaultValue={product?.format_note ?? ""} className={fieldInputClasses} />
