@@ -42,11 +42,20 @@ export default function ProjectsGrid({
   const filtered =
     filter === "All" ? projects : projects.filter((p) => p.category === filter);
 
-  const hasFilter = showFilter && categories.length > 0;
+  const counts = useMemo(() => {
+    const out: Record<string, number> = { All: projects.length };
+    for (const p of projects) out[p.category] = (out[p.category] ?? 0) + 1;
+    return out;
+  }, [projects]);
+
+  // One category is no choice at all — the chips would only add noise.
+  const hasFilter = showFilter && categories.length > 1;
 
   return (
     <div className="flex flex-col gap-10">
-      {hasFilter && <FilterChips options={categories} onChange={setFilter} />}
+      {hasFilter && (
+        <FilterChips options={categories} value={filter} counts={counts} onChange={setFilter} />
+      )}
 
       <div
         className={cn(
@@ -71,9 +80,20 @@ export default function ProjectsGrid({
       </div>
 
       {filtered.length === 0 && (
-        <p className="rounded-[var(--radius-lg)] border border-dashed border-line px-6 py-14 text-center text-body-sm text-ink-muted">
-          Nothing tagged &ldquo;{filter}&rdquo; yet — {emptyHint}.
-        </p>
+        <div className="flex flex-col items-center gap-4 rounded-[var(--radius-lg)] border border-dashed border-line px-6 py-14 text-center">
+          <p className="text-body-sm text-ink-muted">
+            Nothing tagged &ldquo;{filter}&rdquo; yet — {emptyHint}.
+          </p>
+          {filter !== "All" && (
+            <button
+              type="button"
+              onClick={() => setFilter("All")}
+              className="border border-line px-5 py-2.5 text-body-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] hover:border-ink"
+            >
+              Show everything
+            </button>
+          )}
+        </div>
       )}
     </div>
   );

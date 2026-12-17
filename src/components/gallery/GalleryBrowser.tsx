@@ -54,6 +54,13 @@ export default function GalleryBrowser({
 
   const filtered = active ? items.filter(active.matches) : items;
 
+  // "Character Art 12": the chip says how much is behind it before the click.
+  const counts = useMemo(() => {
+    const out: Record<string, number> = { [ALL]: items.length };
+    for (const f of filters) out[f.label] = items.filter(f.matches).length;
+    return out;
+  }, [items, filters]);
+
   const choose = (label: string) => {
     const next = filters.find((f) => f.label === label);
     setActive(next);
@@ -73,18 +80,32 @@ export default function GalleryBrowser({
       {filters.length > 0 && (
         <FilterChips
           options={filters.map((f) => f.label)}
-          initial={startFilter?.label ?? ALL}
+          value={active?.label ?? ALL}
+          counts={counts}
           label={byService ? "Filter by commission" : "Filter by category"}
           onChange={choose}
         />
       )}
 
+      {/* Sighted visitors see the grid change; this says so to everyone else. */}
+      <p className="sr-only" aria-live="polite">
+        {active ? `Showing ${filtered.length} under ${active.label}` : `Showing all ${filtered.length}`}
+      </p>
+
       {filtered.length === 0 ? (
-        <p className="border border-dashed border-line px-6 py-14 text-center text-body-sm text-ink-muted">
-          Nothing under &ldquo;{active?.label}&rdquo; yet.
-        </p>
+        <div className="flex flex-col items-center gap-4 border border-dashed border-line px-6 py-14 text-center">
+          <p className="text-body-sm text-ink-muted">Nothing under &ldquo;{active?.label}&rdquo; yet.</p>
+          <button
+            type="button"
+            onClick={() => choose(ALL)}
+            className="border border-line px-5 py-2.5 text-body-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] hover:border-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+          >
+            Show everything
+          </button>
+        </div>
       ) : (
-        <MasonryGrid items={filtered} onOpen={setOpen} />
+        // Re-keyed per filter so the new set settles in rather than snapping.
+        <MasonryGrid key={active?.key ?? ALL} items={filtered} onOpen={setOpen} />
       )}
 
       {open !== null && (
