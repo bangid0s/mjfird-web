@@ -1,12 +1,17 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import FilterChips from "@/components/ui/FilterChips";
 import MasonryGrid from "@/components/gallery/MasonryGrid";
 import Lightbox from "@/components/gallery/Lightbox";
 import type { GalleryItem } from "@/lib/data/gallery";
 
 const ALL = "All";
+
+/** Pieces revealed per "Show more" click. */
+const PAGE = 24;
+/** Below this many, everything shows at once — a button for 6 more is noise. */
+const PAGINATE_FROM = 30;
 
 type Filter = { key: string; label: string; matches: (item: GalleryItem) => boolean };
 
@@ -54,6 +59,33 @@ export default function GalleryBrowser({
 
   const filtered = active ? items.filter(active.matches) : items;
 
+  // How many of the filtered pieces are on screen. The viewer still walks the
+  // whole filtered set, so stepping past the last tile shows what's next.
+  const [shown, setShown] = useState(PAGE);
+  const paginated = filtered.length > PAGINATE_FROM;
+  const visible = paginated ? filtered.slice(0, shown) : filtered;
+  const remaining = filtered.length - visible.length;
+
+  // After "Show more", move focus to the first new tile so a keyboard user
+  // carries on from where the list grew instead of from the button.
+  const gridRef = useRef<HTMLDivElement>(null);
+  const focusFrom = useRef<number | null>(null);
+  useEffect(() => {
+    const from = focusFrom.current;
+    if (from === null) return;
+    focusFrom.current = null;
+    const tiles = gridRef.current?.querySelectorAll<HTMLElement>("[data-tile-index]");
+    const first = Array.from(tiles ?? []).find(
+      (t) => Number(t.dataset.tileIndex) === from && t.offsetParent !== null,
+    );
+    first?.focus({ preventScroll: true });
+  }, [shown]);
+
+  const showMore = () => {
+    focusFrom.current = visible.length;
+    setShown((n) => n + PAGE);
+  };
+
   // "Character Art 12": the chip says how much is behind it before the click.
   const counts = useMemo(() => {
     const out: Record<string, number> = { [ALL]: items.length };
@@ -65,6 +97,7 @@ export default function GalleryBrowser({
     const next = filters.find((f) => f.label === label);
     setActive(next);
     setOpen(null);
+    setShown(PAGE);
     // Keep the address shareable ("here's my character work") without a
     // navigation: the list is already on the page.
     if (byService) {
@@ -89,7 +122,8 @@ export default function GalleryBrowser({
 
       {/* Sighted visitors see the grid change; this says so to everyone else. */}
       <p className="sr-only" aria-live="polite">
-        {active ? `Showing ${filtered.length} under ${active.label}` : `Showing all ${filtered.length}`}
+        {active ? `${filtered.length} under ${active.label}` : `${filtered.length} pieces`}
+        {remaining > 0 ? `, showing the first ${visible.length}` : ""}
       </p>
 
       {filtered.length === 0 ? (
@@ -105,7 +139,24 @@ export default function GalleryBrowser({
         </div>
       ) : (
         // Re-keyed per filter so the new set settles in rather than snapping.
-        <MasonryGrid key={active?.key ?? ALL} items={filtered} onOpen={setOpen} />
+        <div ref={gridRef} className="flex flex-col gap-10">
+          <MasonryGrid key={active?.key ?? ALL} items={visible} onOpen={setOpen} />
+
+          {remaining > 0 && (
+            <div className="flex flex-col items-center gap-3">
+              <button
+                type="button"
+                onClick={showMore}
+                className="border border-ink px-7 py-3 text-body-sm font-medium text-ink transition-colors duration-[var(--duration-fast)] hover:bg-ink hover:text-bg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+              >
+                Show {Math.min(PAGE, remaining)} more
+              </button>
+              <p className="mono-meta text-ink-faint">
+                {visible.length} of {filtered.length}
+              </p>
+            </div>
+          )}
+        </div>
       )}
 
       {open !== null && (
