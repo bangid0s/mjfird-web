@@ -20,6 +20,9 @@ export default function FlowImage({
   className,
   style,
   priority = false,
+  onLoad,
+  onError,
+  imgRef,
 }: {
   src: string;
   alt?: string;
@@ -28,6 +31,14 @@ export default function FlowImage({
   style?: React.CSSProperties;
   /** Above the fold: load right away, ahead of other images. */
   priority?: boolean;
+  /** Fires once the picture has decoded — lets a tile or viewer fade it in. */
+  onLoad?: React.ReactEventHandler<HTMLImageElement>;
+  onError?: React.ReactEventHandler<HTMLImageElement>;
+  /**
+   * The <img> itself, so a caller can check `complete` after hydration: an
+   * image that finished before React attached `onLoad` never fires it.
+   */
+  imgRef?: React.Ref<HTMLImageElement>;
 }) {
   const loading = priority ? "eager" : "lazy";
   const fetchPriority = priority ? "high" : undefined;
@@ -43,6 +54,9 @@ export default function FlowImage({
         decoding="async"
         className={className}
         style={style}
+        onLoad={onLoad}
+        onError={onError}
+        ref={imgRef}
       />
     );
   }
@@ -63,6 +77,9 @@ export default function FlowImage({
       fetchPriority={fetchPriority}
       className={className}
       style={style}
+      onLoad={onLoad}
+      onError={onError}
+      ref={imgRef}
     />
   );
 }

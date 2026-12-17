@@ -10,14 +10,21 @@ export default function FilterChips({
   onChange,
   initial = "All",
   label = "Filter by category",
+  counts,
+  value,
 }: {
   options: string[];
   onChange: (active: string) => void;
   /** Chip selected on first render, e.g. one picked from the URL. */
   initial?: string;
   label?: string;
+  /** How many items each chip holds ("All" included), shown beside its name. */
+  counts?: Record<string, number>;
+  /** Controlled selection, for parents that reset the filter themselves. */
+  value?: string;
 }) {
-  const [active, setActive] = useState(initial);
+  const [own, setActive] = useState(initial);
+  const active = value ?? own;
   // Namespaced so two filter rows on one page can't share an indicator.
   const layoutId = `filter-pill-${useId()}`;
   const all = ["All", ...options];
@@ -31,7 +38,9 @@ export default function FilterChips({
     // Scrolls sideways rather than wrapping: a wrapped pill container turns
     // into a blob at phone width. The negative margin lets it bleed into the
     // page gutter so the row reads as scrollable.
-    <div className="-mx-5 overflow-x-auto px-5 pb-1 [-ms-overflow-style:none] [scrollbar-width:none] sm:mx-0 sm:px-0 [&::-webkit-scrollbar]:hidden">
+    // The mask fades the right edge on a phone so a chip cut by the screen
+    // reads as "more this way" rather than as a layout bug.
+    <div className="-mx-5 overflow-x-auto pb-1 pl-5 pr-10 [-ms-overflow-style:none] [mask-image:linear-gradient(to_right,#000_calc(100%-2.5rem),transparent)] [scrollbar-width:none] sm:mx-0 sm:px-0 sm:[mask-image:none] [&::-webkit-scrollbar]:hidden">
       <div
         role="group"
         aria-label={label}
@@ -64,6 +73,16 @@ export default function FilterChips({
                 />
               )}
               {option}
+              {counts && counts[option] !== undefined && (
+                <span
+                  className={cn(
+                    "ml-1.5 tabular-nums transition-colors duration-[var(--duration-fast)]",
+                    selected ? "text-accent-ink/75" : "text-ink-faint",
+                  )}
+                >
+                  {counts[option]}
+                </span>
+              )}
             </button>
           );
         })}
