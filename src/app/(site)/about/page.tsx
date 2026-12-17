@@ -62,9 +62,11 @@ export default async function AboutPage() {
               src={profile.avatarUrl}
               alt={profile.name}
               sizes="(min-width: 1024px) 40vw, 100vw"
-              // Shorter below desktop: a full-width 4:5 portrait filled the
-              // whole first screen, so a phone saw a photo and nothing else.
-              className="aspect-[4/3] max-h-[40svh] w-full sm:aspect-[16/11] sm:max-h-none lg:aspect-[4/5]"
+              // The frame takes the photo's own shape, so there's no empty
+              // accent band whatever its proportions. Height is capped so a
+              // tall portrait doesn't fill a phone's first screen.
+              fit="natural"
+              imageClassName="max-h-[45svh] sm:max-h-[60svh] lg:max-h-[78svh]"
             />
           ) : (
             <div className="aspect-[4/3] max-h-[40svh] w-full border border-line bg-bg-raised-2 sm:aspect-[16/11] sm:max-h-none lg:aspect-[4/5]" />
