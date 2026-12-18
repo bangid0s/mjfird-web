@@ -4,10 +4,11 @@ import { serviceClient } from "@/lib/discord/sync";
 import { bearerOf, keyMatches } from "@/lib/mcp/auth";
 import { handleRpc } from "@/lib/mcp/protocol";
 import { buildTools } from "@/lib/mcp/tools";
+import { buildEmailTools } from "@/lib/mcp/email";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
-export const maxDuration = 30;
+export const maxDuration = 60;
 
 /*
   Private admin MCP server for Claude. Address: /api/mcp/<MCP_ADMIN_KEY>.
@@ -46,7 +47,7 @@ export async function POST(request: NextRequest, ctx: Ctx) {
     );
   }
 
-  const tools = buildTools(db, (paths) => paths.forEach((p) => revalidatePath(p)));
+  const tools = [...buildTools(db, (paths) => paths.forEach((p) => revalidatePath(p))), ...buildEmailTools()];
   const reply = await handleRpc(tools, body);
   if (reply === null) return new NextResponse(null, { status: 202, headers: NO_STORE });
   return NextResponse.json(reply, { headers: NO_STORE });

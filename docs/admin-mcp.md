@@ -42,3 +42,25 @@ missing or shorter than 32 characters.
 - Scripts can send `Authorization: Bearer <key>` instead of putting the key in the URL.
 - Possible upgrade later: OAuth sign-in through the existing Supabase admin account,
   so no secret URL is needed.
+
+## Email tools (info@, hello@, bboy@)
+
+| Tool | What it does | Changes data? |
+|---|---|---|
+| `email_overview` | Unread / total in each inbox | no |
+| `list_emails` | Newest emails in a folder (inbox, sent, drafts, junk, trash); unread-only and last-N-days filters | no |
+| `search_emails` | By sender, subject or words | no |
+| `read_email` | Full text + attachment names; does not mark as read | no |
+| `mark_email` | Read / unread / flagged | flags only |
+| `save_reply_draft` | Reply saved in that mailbox's Drafts, threaded, original quoted | draft only |
+| `save_new_draft` | New email saved in Drafts | draft only |
+
+There is no send tool and no SMTP code. You send drafts yourself from webmail or a mail app.
+
+Vercel environment variables (Production, type Sensitive). Add them yourself; never paste passwords into a chat:
+
+- `MAIL_PASSWORD_INFO`, `MAIL_PASSWORD_HELLO`, `MAIL_PASSWORD_BBOY`: each mailbox's password
+- `MAIL_IMAP_HOST`: optional, default `mail.mjfird.com`. Set it to the incoming/IMAP server from DomaiNesia's email client settings if the default fails.
+- `MAIL_IMAP_PORT`: optional, default `993` (SSL)
+
+Redeploy after adding them. A mailbox without a password just shows "not set up".
