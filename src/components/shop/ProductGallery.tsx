@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent } from "react";
 
 export type GalleryImage = { url: string; alt: string };
 
@@ -8,16 +8,44 @@ export type GalleryImage = { url: string; alt: string };
  * The product page's images: a large view with a thumbnail strip under it.
  * Arrow keys, the prev/next buttons and a swipe all move between images. One
  * image renders like the old single cover, with no controls.
+ *
+ * Images are never cropped. The stage takes the cover's own aspect ratio (read
+ * once it loads; 3:4 until then), so the cover fills it exactly, and it never
+ * grows past 85% of the screen height. Other images are fitted inside the same
+ * stage, so moving between them doesn't make the page jump.
  */
+const FALLBACK_RATIO = 3 / 4;
+
 export default function ProductGallery({ images }: { images: GalleryImage[] }) {
   const [index, setIndex] = useState(0);
   const swipeStart = useRef<number | null>(null);
+  const [ratio, setRatio] = useState<number | null>(null);
   const count = images.length;
+  const coverUrl = images[0]?.url;
+
+  useEffect(() => {
+    if (!coverUrl) return;
+    let active = true;
+    const probe = new Image();
+    const read = () => {
+      if (active && probe.naturalWidth && probe.naturalHeight) setRatio(probe.naturalWidth / probe.naturalHeight);
+    };
+    probe.onload = read;
+    probe.src = coverUrl;
+    if (probe.complete) read();
+    return () => {
+      active = false;
+      probe.onload = null;
+    };
+  }, [coverUrl]);
 
   if (!count) return <div className="aspect-[3/4] bg-bg-raised-2" />;
 
   const go = (next: number) => setIndex((next + count) % count);
   const current = images[index];
+  const stageRatio = ratio ?? FALLBACK_RATIO;
+  // Width shrinks for tall images so the height stays within 85svh at the same ratio.
+  const stageStyle: CSSProperties = { aspectRatio: stageRatio, maxWidth: `calc(85svh * ${stageRatio})` };
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     if (event.key === "ArrowRight") go(index + 1);
@@ -48,7 +76,8 @@ export default function ProductGallery({ images }: { images: GalleryImage[] }) {
         onPointerDown={count > 1 ? onPointerDown : undefined}
         onPointerUp={count > 1 ? onPointerUp : undefined}
         onPointerCancel={() => (swipeStart.current = null)}
-        className="group relative aspect-[3/4] touch-pan-y overflow-hidden bg-bg-raised-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+        style={stageStyle}
+        className="group relative mx-auto w-full touch-pan-y overflow-hidden bg-bg-raised-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
@@ -57,7 +86,7 @@ export default function ProductGallery({ images }: { images: GalleryImage[] }) {
           alt={current.alt}
           fetchPriority={index === 0 ? "high" : undefined}
           draggable={false}
-          className="h-full w-full select-none object-cover motion-safe:animate-[img-in_220ms_ease-out]"
+          className="h-full w-full select-none object-contain motion-safe:animate-[img-in_220ms_ease-out]"
         />
         {count > 1 ? (
           <>
