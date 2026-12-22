@@ -12,6 +12,7 @@ import {
   removeDeliveryFile,
   saveArtistNote,
   setDeliveryUrl,
+  setPaymentFollowUp,
   setPaymentUrl,
   setWorkStage,
 } from "@/lib/admin/requests-actions";
@@ -79,6 +80,7 @@ export function StatusActions({
   paymentUrl,
   discountNote = null,
   quote = false,
+  followUp = null,
 }: {
   id: string;
   status: CommissionStatus;
@@ -89,6 +91,8 @@ export function StatusActions({
   paymentUrl: string | null;
   /** Shown under the price when the estimate already includes a past-client discount. */
   discountNote?: string | null;
+  /** Automatic payment reminders. Null until migration 0064. */
+  followUp?: { on: boolean; note: string } | null;
 }) {
   const { pending, error, saved, run } = useRun();
   const [mode, setMode] = useState<"accept" | "decline" | null>(null);
@@ -199,6 +203,24 @@ export function StatusActions({
       )}
       {status === "awaiting_payment" && (
         <p className="text-[13px] text-ink-faint">Mark it paid once the payment arrives. That starts the work.</p>
+      )}
+      {status === "awaiting_payment" && followUp && (
+        <div className="flex flex-col gap-1.5 border border-line bg-bg px-3 py-3">
+          <label className="flex items-center gap-2.5 text-body-sm font-medium text-ink">
+            <input
+              type="checkbox"
+              checked={followUp.on}
+              disabled={pending}
+              onChange={(e) => {
+                const on = e.target.checked;
+                run(() => setPaymentFollowUp(id, on));
+              }}
+              className="h-4 w-4 accent-[var(--color-accent)]"
+            />
+            Automatic payment reminders
+          </label>
+          <p className="text-[13px] text-ink-faint">{followUp.note}</p>
+        </div>
       )}
       <div className="flex flex-wrap gap-2">
         {label && (

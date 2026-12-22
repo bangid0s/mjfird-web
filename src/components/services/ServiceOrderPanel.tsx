@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import MagneticButton from "@/components/ui/MagneticButton";
 import AvailabilityBadge from "@/components/services/AvailabilityBadge";
@@ -12,6 +12,10 @@ import BackgroundPicker from "@/components/services/BackgroundPicker";
 import { choiceBox, choiceMuted, choiceRadio, choiceTitle } from "@/components/services/choice";
 import type { StorefrontService } from "@/lib/data/services";
 import { clampExtraCharacters, effectiveAvailability, formatUSD, quote, type LicenseId } from "@/lib/services/storefront";
+
+/** `?from=<request>`: changing an "order again". Read in the browser, so the page itself stays cached. */
+const reorderInAddress = () => new URLSearchParams(window.location.search).get("from");
+const noSubscription = () => () => {};
 
 /*
   Package + add-on picker with a live total. The total here is only a preview:
@@ -37,6 +41,7 @@ export default function ServiceOrderPanel({
   // The panel renders twice (mobile + desktop): each copy needs its own radio group.
   const group = useId();
   const requestRef = useRef<HTMLDivElement>(null);
+  const from = useSyncExternalStore(noSubscription, reorderInAddress, () => null);
 
   const status = effectiveAvailability(service.availability, service.slotsTotal, service.slotsTaken);
   const selected = service.packages.find((p) => p.id === packageId);
@@ -48,6 +53,7 @@ export default function ServiceOrderPanel({
     setAddonIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
 
   const params = new URLSearchParams();
+  if (from) params.set("from", from);
   if (packageId) params.set("package", packageId);
   if (addonIds.length) params.set("addons", addonIds.join(","));
   if (extra) params.set("characters", String(extra));
@@ -57,7 +63,7 @@ export default function ServiceOrderPanel({
   // No packages → a custom quote. It's still a commission request (tracked,
   // messaged, paid from the account), just priced by me after reading the brief.
   const isQuote = service.packages.length === 0;
-  const requestHref = `/services/${service.slug}/request${!isQuote && params.size ? `?${params.toString()}` : ""}`;
+  const requestHref = `/services/${service.slug}/request${params.size ? `?${params.toString()}` : ""}`;
 
   const requestLabel = status === "waitlist" ? "Join the waitlist" : isQuote ? "Request a quote" : "Request this service";
 

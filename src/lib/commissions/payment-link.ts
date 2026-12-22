@@ -110,6 +110,9 @@ export function paymentWriteMessage(message: string): string | null {
   return null;
 }
 
+/** Matches RELEASE_DAY in order-emails.ts, which imports this file. */
+const HOLD_LINE = "I'll hold your slot for 10 days while you arrange the payment. Need longer? Just tell me.";
+
 export function acceptEmailCopy(input: {
   contactName: string;
   serviceTitle: string;
@@ -127,6 +130,7 @@ export function acceptEmailCopy(input: {
   ];
   if (input.paymentReady) {
     lines.push("Your PayPal payment is ready. Open your request and use Pay with PayPal.");
+    lines.push(HOLD_LINE);
   }
   if (input.note) lines.push(input.note);
   lines.push("Open your request to see the details and next steps.");
@@ -146,7 +150,7 @@ export function paymentReadyEmailCopy(input: {
 }): { subject: string; lines: string[]; cta: { label: string; path: string } } {
   const lines = [`Hi ${input.contactName},`, `The PayPal payment for ${input.serviceTitle} is ready.`];
   if (input.priceLabel) lines.push(`Final price: ${input.priceLabel} (USD).`);
-  lines.push("Open your request and use Pay with PayPal.");
+  lines.push("Open your request and use Pay with PayPal.", HOLD_LINE);
   const priceSuffix = input.priceLabel ? ` — ${input.priceLabel}` : "";
   return {
     subject: `Payment ready: ${input.serviceTitle} (#${input.ref})${priceSuffix}`,

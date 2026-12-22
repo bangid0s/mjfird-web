@@ -22,7 +22,7 @@ export default async function TermsPage() {
     <LegalDocument
       eyebrow="Terms"
       title="Terms of service & client policies"
-      updated="22 November 2026"
+      updated="22 December 2026"
       related={{ href: "/privacy", label: "Privacy policy" }}
     >
       {/* The short version a client reads before ordering. Every line points at
@@ -140,11 +140,13 @@ export default async function TermsPage() {
           </li>
           <li>
             <Term>Quotation.</Term>{" "}I send the final price, scope, number of revisions and estimated delivery. A
-            quotation is valid for 14 days.
+            quotation is valid for 10 days.
           </li>
           <li>
-            <Term>Payment.</Term>{" "}You pay the invoice (see <SectionRef n={4} />). Your slot is reserved once payment
-            clears.
+            <Term>Payment.</Term>{" "}You pay the invoice (see <SectionRef n={4} />). I hold your slot for 10 days from
+            when you can first pay, and send two reminders. If the first payment hasn&apos;t arrived by then, I close the
+            request and release the slot. You owe nothing and can order again at any time. Need longer? Tell me before
+            then.
           </li>
           <li>
             <Term>Brief.</Term>{" "}You confirm the brief: references, intended use, size, deadline. Work starts within 7

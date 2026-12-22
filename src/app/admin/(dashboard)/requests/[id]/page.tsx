@@ -11,6 +11,8 @@ import { workStagesOf } from "@/lib/commissions/work-stages";
 import { postAdminMessage } from "@/lib/admin/requests-actions";
 import { formatDate } from "@/lib/admin/format";
 import { priceOf, toNumber } from "@/lib/commissions/status";
+import { followUpNote, orderFollowUp } from "@/lib/commissions/order-emails";
+import { paypalButtonAvailable, readPaypalSandboxConfig } from "@/lib/payments/config";
 import { isQuoteRequest } from "@/lib/commissions/quote";
 import { purgedReferencesNote } from "@/lib/commissions/reference-cleanup";
 import { formatUSD } from "@/lib/services/storefront";
@@ -57,6 +59,23 @@ export default async function AdminRequestPage({ params }: { params: Promise<{ i
   ]);
   const replyGroups = commissionReplyGroups(req, ((me?.name as string | undefined) ?? "").trim() || "MJFIRD", SITE_URL);
   const work = workStagesOf(req);
+  const followUp =
+    req.payment_followup_paused === undefined
+      ? null
+      : {
+          on: !req.payment_followup_paused,
+          note: followUpNote(
+            orderFollowUp(req, {
+              checkoutAvailable: paypalButtonAvailable(readPaypalSandboxConfig(), {
+                status: req.status,
+                currency: req.currency,
+                finalPrice: req.final_price,
+              }),
+              lastClientMessageAt: ((msgs as CommissionMessageRow[]) ?? []).findLast((m) => !m.from_admin)?.created_at,
+            }),
+            req.payment_followup_paused,
+          ),
+        };
   const verifiedDiscord = discordRow as {
     discord_username: string;
     discord_user_id: string;
@@ -156,6 +175,7 @@ export default async function AdminRequestPage({ params }: { params: Promise<{ i
               note={req.artist_note}
               paymentUrl={req.payment_url}
               discountNote={discountNote}
+              followUp={followUp}
             />
           </Panel>
           <Panel title="Order">

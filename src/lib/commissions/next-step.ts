@@ -25,6 +25,9 @@ type Input = Pick<
   hasReview: boolean;
   /** True when PayPal checkout or a pay link is actually ready to use. */
   canPay: boolean;
+  released_at?: string | null;
+  /** Last day the slot is held for an unpaid order, e.g. "3 January". */
+  heldThrough?: string | null;
 };
 
 export function nextStep(req: Input): NextStep {
@@ -41,7 +44,9 @@ export function nextStep(req: Input): NextStep {
         ? {
             owner: "yours",
             title: `Pay ${formatUSD(priceOf(req))} to start`,
-            body: "Your request is accepted. Work starts as soon as the payment comes through.",
+            body: `Your request is accepted. Work starts as soon as the payment comes through.${
+              req.heldThrough ? ` I'm holding your slot through ${req.heldThrough}.` : ""
+            }`,
             action: { label: "Pay now", href: "#payment" },
           }
         : {
@@ -85,7 +90,13 @@ export function nextStep(req: Input): NextStep {
     case "declined":
       return { owner: "done", title: "Not taken on", body: "This request wasn't a fit this time. The note explains why." };
     case "cancelled":
-      return { owner: "done", title: "Cancelled", body: "This request was cancelled." };
+      return req.released_at
+        ? {
+            owner: "done",
+            title: "Slot released",
+            body: "The payment didn't arrive in time, so the slot went back. You don't owe anything, and your brief is saved below.",
+          }
+        : { owner: "done", title: "Cancelled", body: "This request was cancelled." };
   }
 }
 

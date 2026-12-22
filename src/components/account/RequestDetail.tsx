@@ -11,6 +11,7 @@ import { workStagesOf } from "@/lib/commissions/work-stages";
 import { cn } from "@/lib/cn";
 import { purgedReferencesNote } from "@/lib/commissions/reference-cleanup";
 import { deliveryHost } from "@/lib/commissions/delivery-link";
+import { canReorder, reorderHref } from "@/lib/commissions/order-emails";
 import type { NextStep } from "@/lib/commissions/next-step";
 import type { RequestState } from "@/lib/client/request-actions";
 import type { CommissionMessageRow, CommissionRequestRow, TestimonialRow } from "@/lib/supabase/types";
@@ -154,6 +155,29 @@ export default function RequestDetail({
       <div className="grid gap-12 lg:grid-cols-[1fr_21rem] lg:gap-14">
         <div className="flex min-w-0 flex-col gap-12">
           <NextStepPanel step={step} note={req.artist_note} payment={payment} status={req.status} />
+
+          {canReorder(req.status) && (
+            <section
+              aria-labelledby="order-again"
+              className="flex flex-col gap-4 border border-line p-5 sm:flex-row sm:items-center sm:justify-between sm:gap-8 sm:p-6"
+            >
+              <div className="flex flex-col gap-1">
+                <h2 id="order-again" className="text-body-lg font-semibold text-ink">
+                  Want something like this again?
+                </h2>
+                <p className="text-body-sm text-pretty text-ink-muted">
+                  Start from this brief. Everything you wrote is filled in, at today&apos;s prices.
+                </p>
+              </div>
+              {/* A plain link: this address decides where to go, so it shouldn't be prefetched. */}
+              <a
+                href={reorderHref(req.id)}
+                className="label inline-flex shrink-0 items-center justify-center self-start bg-accent px-5 py-3 text-accent-ink transition-[filter] hover:brightness-110 sm:self-auto"
+              >
+                Order again
+              </a>
+            </section>
+          )}
 
           {work && (
             <Section id="stages" title="Progress">

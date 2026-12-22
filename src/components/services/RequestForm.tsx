@@ -7,6 +7,8 @@ import { submitRequest } from "@/lib/client/request-actions";
 import { shrinkImage } from "@/lib/client/shrink-image";
 import { clearDraft, dropFile, keepFile, markSubmitted, readDraft, readFile, writeDraft } from "@/lib/client/draft-store";
 import type { DraftFile } from "@/lib/request-draft";
+import { uploadName } from "@/lib/commissions/client-files";
+import { REFS, type Reorder } from "@/lib/commissions/reorder";
 import MobileActionBar from "@/components/services/MobileActionBar";
 import type { StorefrontService } from "@/lib/data/services";
 import Link from "next/link";
@@ -17,21 +19,11 @@ import { authInput } from "@/components/auth/AuthForms";
 import { cn } from "@/lib/cn";
 import { FOUND_VIA, FOUND_VIA_QUESTION } from "@/lib/found-via";
 
-/** Files added under "References", as opposed to under one of the service's own questions. */
-const REFS = "references";
-
 const MAX_BYTES = 20 * 1024 * 1024;
-
-function safeName(name: string) {
-  const dot = name.lastIndexOf(".");
-  const base = (dot > 0 ? name.slice(0, dot) : name).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 60) || "file";
-  const ext = dot > 0 ? name.slice(dot + 1).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8) : "";
-  return ext ? `${base}.${ext}` : base;
-}
 
 /** Uploads straight to the private `commissions` bucket under the client's own folder. */
 async function uploadReference(userId: string, file: File): Promise<{ path?: string; error?: string }> {
-  const path = `${userId}/refs/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${safeName(file.name)}`;
+  const path = `${userId}/refs/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${uploadName(file.name)}`;
   try {
     const { error } = await createClient().storage.from("commissions").upload(path, file, {
       contentType: file.type || "application/octet-stream",
@@ -39,6 +31,18 @@ async function uploadReference(userId: string, file: File): Promise<{ path?: str
     return error ? { error: error.message } : { path };
   } catch (err) {
     return { error: err instanceof Error ? err.message : "upload failed" };
+  }
+}
+
+/** Which of these uploads are gone: unsent ones are cleaned up after two days. */
+async function missingUploads(paths: string[]): Promise<Set<string>> {
+  if (paths.length === 0) return new Set();
+  try {
+    const { data } = await createClient().storage.from("commissions").createSignedUrls(paths, 60);
+    return new Set((data ?? []).flatMap((f) => (f.error && f.path ? [f.path] : [])));
+  } catch {
+    // Can't tell, so keep them.
+    return new Set();
   }
 }
 
@@ -261,6 +265,7 @@ export default function RequestForm({
   initialBackground,
   discountPercent = 0,
   discountLabel = null,
+  reorder = null,
 }: {
   service: StorefrontService;
   /** Null for a visitor who hasn't signed in: they write the brief now and sign in to send it. */
@@ -276,11 +281,16 @@ export default function RequestForm({
   discountPercent?: number;
   /** Name of the role that earned it, e.g. "VIP Client". */
   discountLabel?: string | null;
+  /** "Order again": the old request this one starts from. */
+  reorder?: Reorder | null;
 }) {
   const [state, action, sending] = useActionState(submitRequest, undefined);
   const router = useRouter();
   const formId = useId();
   const submitRef = useRef<HTMLDivElement>(null);
+  // Ordering again has its own draft, so it can't overwrite a brief already
+  // being written for this service.
+  const draftKey = reorder ? `${service.slug}~${reorder.from}` : service.slug;
   // The order is chosen on the service page and arrives in the URL; this form
   // only collects the brief, answers and references. quote() re-checks it all
   // (unknown ids dropped, counts clamped) and the database prices it again.
@@ -295,7 +305,7 @@ export default function RequestForm({
   const setFilesFor = (key: string, list: DraftFile[]) => setFiles((prev) => ({ ...prev, [key]: list }));
 
   // The draft: read once after mount, then written on every change.
-  const [draftState, setDraftState] = useState<"loading" | "fresh" | "restored">("loading");
+  const [draftState, setDraftState] = useState<"loading" | "fresh" | "restored" | "reordered">("loading");
   const [lostFiles, setLostFiles] = useState<string[]>([]);
   const [blocked, setBlocked] = useState(false);
   const started = useRef(false);
@@ -304,7 +314,8 @@ export default function RequestForm({
     if (started.current) return;
     started.current = true;
     const restore = async () => {
-      const draft = readDraft(service.slug, userId);
+      const saved = readDraft(draftKey, userId);
+      const draft = saved ?? reorder?.draft;
       if (!draft) return setDraftState("fresh");
 
       // Text first: uploading the files below can take a moment.
@@ -316,17 +327,20 @@ export default function RequestForm({
 
       const kept: Record<string, DraftFile[]> = {};
       const lost: string[] = [];
+      const gone = await missingUploads(Object.values(draft.files).flat().flatMap((f) => (f.path ? [f.path] : [])));
       for (const [key, list] of Object.entries(draft.files)) {
         for (const item of list) {
           let next: DraftFile | null = item;
-          if (!item.path) {
-            const file = await readFile(service.slug, item.id);
+          if (item.path) {
+            if (gone.has(item.path)) next = null;
+          } else {
+            const file = await readFile(draftKey, item.id);
             if (!file) next = null;
             else if (userId) {
               // Added before signing in: it can go to the client's folder now.
               const { path } = await uploadReference(userId, file);
               next = path ? { ...item, path } : null;
-              if (path) dropFile(service.slug, item.id);
+              if (path) dropFile(draftKey, item.id);
             }
           }
           if (next) (kept[key] ??= []).push(next);
@@ -335,19 +349,19 @@ export default function RequestForm({
       }
       setFiles(kept);
       setLostFiles(lost);
-      setDraftState("restored");
+      setDraftState(saved ? "restored" : "reordered");
     };
     restore();
-  }, [service.slug, userId]);
+  }, [draftKey, reorder, userId]);
 
-  const saveDraft = () => writeDraft(service.slug, { owner: userId, name, foundVia, brief, sharing, answers, files });
+  const saveDraft = () => writeDraft(draftKey, { owner: userId, name, foundVia, brief, sharing, answers, files });
   useEffect(() => {
     if (draftState === "loading") return;
-    writeDraft(service.slug, { owner: userId, name, foundVia, brief, sharing, answers, files });
-  }, [draftState, service.slug, userId, name, foundVia, brief, sharing, answers, files]);
+    writeDraft(draftKey, { owner: userId, name, foundVia, brief, sharing, answers, files });
+  }, [draftState, draftKey, userId, name, foundVia, brief, sharing, answers, files]);
 
   const startOver = () => {
-    clearDraft(service.slug);
+    clearDraft(draftKey);
     setName(null);
     setFoundVia("");
     setBrief("");
@@ -365,6 +379,7 @@ export default function RequestForm({
   };
 
   const selected = service.packages.find((p) => p.id === packageId);
+  const changeHref = `/services/${service.slug}${reorder ? `?from=${reorder.from}` : ""}`;
   const priced = quote(
     service.packages,
     service.addons,
@@ -416,7 +431,7 @@ export default function RequestForm({
         if (busy) return;
         if (missingFile) return alert(`Please upload: ${missingFile.label}`);
         if (!userId) return goSignIn();
-        markSubmitted(service.slug);
+        markSubmitted(draftKey);
         const data = new FormData(e.currentTarget);
         startTransition(() => action(data));
       }}
@@ -450,6 +465,28 @@ export default function RequestForm({
             <Link href={`/login?next=${encodeURIComponent(`/services/${service.slug}/request`)}`} className="text-ink underline underline-offset-4">
               Sign in
             </Link>
+          </p>
+        )}
+        {reorder && draftState === "reordered" && !state?.error && (
+          <div role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border border-accent/40 px-4 py-3 text-body-sm text-ink">
+            <p>Started from your order #{reorder.ref}. Change what&apos;s different, then send it.</p>
+            <button type="button" onClick={startOver} className="spec text-ink-muted hover:text-ink">
+              Start blank
+            </button>
+          </div>
+        )}
+        {reorder?.missingPackage && selected && (
+          <p className="border border-line px-4 py-3 text-body-sm text-ink">
+            {reorder.missingPackage} isn&apos;t offered any more, so this uses {selected.name}. You can{" "}
+            <Link href={changeHref} className="underline underline-offset-4 hover:text-accent">
+              change the order
+            </Link>
+            .
+          </p>
+        )}
+        {reorder?.filesGone && Object.values(files).every((list) => list.length === 0) && (
+          <p className="border border-line px-4 py-3 text-body-sm text-ink">
+            Your old reference files were deleted after that order closed. Please add them again if I need them for this one.
           </p>
         )}
         {draftState === "restored" && !state?.error && (
@@ -548,7 +585,7 @@ export default function RequestForm({
               q={q}
               value={answers[q.id]}
               onChange={(v) => setAnswers((prev) => ({ ...prev, [q.id]: v }))}
-              slug={service.slug}
+              slug={draftKey}
               userId={userId}
               files={files[q.id] ?? []}
               onFiles={(f) => setFilesFor(q.id, f)}
@@ -561,7 +598,7 @@ export default function RequestForm({
                 <span className="text-body font-medium text-ink">References</span>
                 <span className="text-body-sm text-ink-faint">Character sheets, moodboards, anything that helps. Only you and I can see these.</span>
               </span>
-              <FileDrop slug={service.slug} userId={userId} files={files[REFS] ?? []} onChange={(f) => setFilesFor(REFS, f)} />
+              <FileDrop slug={draftKey} userId={userId} files={files[REFS] ?? []} onChange={(f) => setFilesFor(REFS, f)} />
             </div>
           )}
         </section>
@@ -675,7 +712,7 @@ export default function RequestForm({
           )}
 
           {!isQuote && (
-            <Link href={`/services/${service.slug}`} className="spec self-start text-ink-muted hover:text-ink">
+            <Link href={changeHref} className="spec self-start text-ink-muted hover:text-ink">
               ← Change order
             </Link>
           )}

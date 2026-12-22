@@ -14,6 +14,8 @@ export type EmailLayoutInput = {
   lines: string[];
   cta?: { label: string; href: string };
   siteUrl: string;
+  /** Adds an unsubscribe link to the footer. */
+  unsubscribeUrl?: string;
   /** Hex accent; defaults to the site's orange. */
   accent?: string;
 };
@@ -61,7 +63,7 @@ function button(label: string, href: string, accent: string) {
 <p class="em-faint" style="margin:14px 0 0;font-size:12px;line-height:1.5;color:${INK_FAINT}">Button not working? Open this link:<br><a href="${escapeHtml(href)}" style="color:${INK_FAINT};word-break:break-all">${escapeHtml(href)}</a></p>`;
 }
 
-export function renderEmailHtml({ subject, lines, cta, siteUrl, accent = "#f04e23" }: EmailLayoutInput) {
+export function renderEmailHtml({ subject, lines, cta, siteUrl, unsubscribeUrl, accent = "#f04e23" }: EmailLayoutInput) {
   const host = siteUrl.replace(/^https?:\/\//, "");
   const year = new Date().getFullYear();
   const body = lines.map(paragraph).join("");
@@ -125,6 +127,7 @@ export function renderEmailHtml({ subject, lines, cta, siteUrl, accent = "#f04e2
           <td align="center" class="em-faint" style="padding:24px 12px 8px;font-family:${FONT};font-size:12px;line-height:1.6;color:${INK_FAINT}">
             <a href="${escapeHtml(siteUrl)}" style="color:${INK_FAINT};text-decoration:none;font-weight:600">${escapeHtml(host)}</a><br>
             You're receiving this because of your activity on ${escapeHtml(host)}. Just reply to this email if you need anything.<br>
+            ${unsubscribeUrl ? `<a href="${escapeHtml(unsubscribeUrl)}" style="color:${INK_FAINT}">Don't send me emails like this</a><br>` : ""}
             &copy; ${year} MJFIRD
           </td>
         </tr>
