@@ -412,6 +412,13 @@ export type CommissionRequestRow = {
   accepted_at: string | null;
   payment_url: string | null;
   payment_url_set_at: string | null;
+  /** Automatic payment follow-up (0064_order_followups.sql). Undefined before that migration. */
+  payment_reminders?: number;
+  payment_reminded_at?: string | null;
+  payment_followup_paused?: boolean;
+  /** When the slot was given back because payment never came. */
+  released_at?: string | null;
+  reorder_invited_at?: string | null;
   paid_at: string | null;
   delivered_at: string | null;
   completed_at: string | null;

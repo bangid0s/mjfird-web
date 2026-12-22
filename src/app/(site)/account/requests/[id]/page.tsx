@@ -10,6 +10,7 @@ import { requireUser } from "@/lib/auth/session";
 import { markRequestNotificationsRead } from "@/lib/notifications/read";
 import { clientPaymentView } from "@/lib/commissions/payment-link";
 import { safeDeliveryUrl } from "@/lib/commissions/delivery-link";
+import { orderFollowUp } from "@/lib/commissions/order-emails";
 import { nextStep } from "@/lib/commissions/next-step";
 import { paypalButtonAvailable, readPaypalSandboxConfig } from "@/lib/payments/config";
 import { postClientMessage, submitReview } from "@/lib/client/request-actions";
@@ -58,6 +59,9 @@ export default async function ClientRequestPage({
     markRequestNotificationsRead(supabase, id),
   ]);
   const review = reviewRow as Pick<TestimonialRow, "quote" | "name" | "role" | "rating" | "public_consent" | "status"> | null;
+  const lastClientMessage = ((msgs as CommissionMessageRow[]) ?? []).findLast((m) => !m.from_admin);
+  const followUp = orderFollowUp(req, { checkoutAvailable: paypalClientId !== null, lastClientMessageAt: lastClientMessage?.created_at });
+  const heldThrough = followUp && followUp.kind !== "release" ? followUp.heldThrough : null;
   const canPay = paymentView.kind === "link" || paymentView.kind === "checkout";
 
   return (
@@ -72,7 +76,7 @@ export default async function ClientRequestPage({
     )}
     <RequestDetail
       req={req}
-      step={nextStep({ ...req, hasReview: Boolean(review), canPay })}
+      step={nextStep({ ...req, hasReview: Boolean(review), canPay, heldThrough })}
       messages={(msgs as CommissionMessageRow[]) ?? []}
       refs={refs}
       deliveries={deliveries}

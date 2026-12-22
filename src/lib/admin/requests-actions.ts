@@ -201,6 +201,21 @@ async function setPaymentUrlNow(id: string, formData: FormData) {
   refresh(id);
 }
 
+/** Turn the automatic reminders and slot release off or on for one unpaid order. */
+export async function setPaymentFollowUp(id: string, on: boolean): Promise<State> {
+  return guard(async () => {
+    const supabase = await createClient();
+    const { error } = await supabase
+      .from("commission_requests")
+      // Back on starts from the first reminder, so the client gets the full notice again.
+      .update(on ? { payment_followup_paused: false, payment_reminders: 0, payment_reminded_at: null } : { payment_followup_paused: true })
+      .eq("id", id)
+      .eq("status", "awaiting_payment");
+    if (error) throw new Error(error.message);
+    refresh(id);
+  });
+}
+
 export async function declineRequest(id: string, formData: FormData): Promise<State> {
   return guard(() => declineRequestNow(id, formData));
 }

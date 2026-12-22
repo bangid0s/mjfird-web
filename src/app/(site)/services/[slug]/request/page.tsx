@@ -1,12 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import RequestForm from "@/components/services/RequestForm";
 import TrackOnView from "@/components/analytics/TrackOnView";
 import { getStorefrontService } from "@/lib/data/services";
 import { getUser } from "@/lib/auth/session";
 import { effectiveAvailability } from "@/lib/services/storefront";
 import { refreshDiscountFor } from "@/lib/discord/sync";
+import { reorderFrom, type Reorder } from "@/lib/commissions/reorder";
+import { isUuid } from "@/lib/uuid";
+import type { CommissionRequestRow } from "@/lib/supabase/types";
 
 export const metadata: Metadata = { title: "Request a commission", robots: { index: false } };
 
@@ -15,7 +18,7 @@ export default async function RequestPage({
   searchParams,
 }: {
   params: Promise<{ slug: string }>;
-  searchParams: Promise<{ package?: string; addons?: string; characters?: string; license?: string; background?: string }>;
+  searchParams: Promise<{ package?: string; addons?: string; characters?: string; license?: string; background?: string; from?: string }>;
 }) {
   const { slug } = await params;
   const query = await searchParams;
@@ -23,6 +26,19 @@ export default async function RequestPage({
   // submitRequest() and the database both refuse a request without an account.
   const [{ supabase, user }, service] = await Promise.all([getUser(), getStorefrontService(slug)]);
   if (!service) notFound();
+
+  // "Order again": start from one of this client's own old requests.
+  let reorder: Reorder | null = null;
+  if (isUuid(query.from)) {
+    if (!user) redirect(`/login?next=${encodeURIComponent(`/services/${slug}/request?${new URLSearchParams(query)}`)}`);
+    const { data: old } = await supabase
+      .from("commission_requests")
+      .select("*")
+      .eq("id", query.from)
+      .eq("client_id", user.id)
+      .maybeSingle();
+    if (old) reorder = reorderFrom(old as CommissionRequestRow, service);
+  }
 
   const [{ data: profile }, discount] = await Promise.all([
     user ? supabase.from("client_profiles").select("display_name").eq("id", user.id).maybeSingle() : { data: null },
@@ -60,6 +76,7 @@ export default async function RequestPage({
           defaultName={profile?.display_name ?? ""}
           discountPercent={discount.percent}
           discountLabel={discount.label}
+          reorder={reorder}
           initialPackage={query.package}
           initialAddons={(query.addons ?? "").split(",").filter(Boolean)}
           initialLicense={query.license}

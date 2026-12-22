@@ -22,7 +22,8 @@ export type StudioEvent =
   | "cancelled"
   | "review"
   | "inquiry"
-  | "waitlist";
+  | "waitlist"
+  | "reminder";
 
 const STYLE: Record<StudioEvent, { emoji: string; color: number }> = {
   new_request: { emoji: "🆕", color: 0xf5820b },
@@ -33,6 +34,7 @@ const STYLE: Record<StudioEvent, { emoji: string; color: number }> = {
   review: { emoji: "⭐", color: 0xeab308 },
   inquiry: { emoji: "📮", color: 0x8b5cf6 },
   waitlist: { emoji: "⏳", color: 0x6b7280 },
+  reminder: { emoji: "⏰", color: 0xeab308 },
 };
 
 const WEBHOOK = /^https:\/\/(?:canary\.|ptb\.)?(?:discord|discordapp)\.com\/api\/webhooks\/\d+\/[\w-]+$/;

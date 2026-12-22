@@ -1,7 +1,8 @@
 import Link from "next/link";
 import StatusChip, { STATUS_COLOR } from "@/components/commissions/StatusChip";
 import { cn } from "@/lib/cn";
-import { STATUS_FLOW, priceOf } from "@/lib/commissions/status";
+import { STATUS_FLOW, STATUS_SHORT, priceOf } from "@/lib/commissions/status";
+import { canReorder, reorderHref } from "@/lib/commissions/order-emails";
 import { priceLabel } from "@/lib/commissions/quote";
 import { isFinished, stepIndex, type NextStep } from "@/lib/commissions/next-step";
 import { formatUSD } from "@/lib/services/storefront";
@@ -133,20 +134,33 @@ function OpenRow({ item }: { item: OverviewItem }) {
 function FinishedRow({ item }: { item: OverviewItem }) {
   const { req, thumbUrl } = item;
   return (
-    <li className="border-b border-line">
-      <Link href={`/account/requests/${req.id}`} className="group flex items-center gap-4 py-3.5">
+    <li className="flex items-center gap-4 border-b border-line">
+      <Link href={`/account/requests/${req.id}`} className="group flex min-w-0 flex-1 items-center gap-4 py-3.5">
         <Thumb url={thumbUrl} title={req.service_title} className="h-10 w-10" />
         <span className="flex min-w-0 flex-1 flex-col">
           <span className="truncate text-body text-ink transition-colors group-hover:text-accent-strong">{req.service_title}</span>
           <span className="text-[13px] text-ink-faint">
             #{req.ref}, {shortDate(req.created_at)}
+            {/* Phones have no room for the chip beside the button. */}
+            <span className="block sm:hidden">{STATUS_SHORT[req.status]}</span>
           </span>
         </span>
-        <StatusChip status={req.status} size="sm" className="shrink-0" />
+        <span className="hidden shrink-0 sm:block">
+          <StatusChip status={req.status} size="sm" />
+        </span>
         <span className="hidden w-20 shrink-0 text-right text-body-sm text-ink-muted tabular-nums sm:block">
           {req.status === "completed" ? formatUSD(priceOf(req)) : ""}
         </span>
       </Link>
+      {canReorder(req.status) && (
+        <a
+          href={reorderHref(req.id)}
+          aria-label={`Order again: ${req.service_title} #${req.ref}`}
+          className="shrink-0 border border-line-strong px-3 py-2.5 text-body-sm font-medium text-ink transition-colors hover:border-accent hover:text-accent-strong"
+        >
+          Order again
+        </a>
+      )}
     </li>
   );
 }

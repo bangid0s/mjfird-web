@@ -31,6 +31,14 @@ export function clientFileName(path: string) {
   return file.replace(UNIQUE_PREFIX, "") || file;
 }
 
+/** The visible name a client's upload gets in the bucket. */
+export function uploadName(name: string) {
+  const dot = name.lastIndexOf(".");
+  const base = (dot > 0 ? name.slice(0, dot) : name).replace(/[^a-zA-Z0-9_-]+/g, "-").slice(0, 60) || "file";
+  const ext = dot > 0 ? name.slice(dot + 1).replace(/[^a-zA-Z0-9]/g, "").slice(0, 8) : "";
+  return ext ? `${base}.${ext}` : base;
+}
+
 /** Same character set the uploaders use, so keys stay URL-safe. */
 export function sanitizeClientFileName(name: string) {
   return name

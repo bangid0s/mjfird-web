@@ -22,7 +22,7 @@ export default async function PrivacyPage() {
     <LegalDocument
       eyebrow="Privacy"
       title="Privacy policy"
-      updated="22 November 2026"
+      updated="22 December 2026"
       related={{ href: "/terms", label: "Terms of service" }}
     >
       <LegalSection id="overview" title="Overview">
@@ -66,6 +66,11 @@ export default async function PrivacyPage() {
             [
               "Slot waitlist: your email (and the service, if you picked one)",
               "One email when commission slots reopen; no newsletter. Ask and I remove it",
+              "Nobody",
+            ],
+            [
+              "Your finished orders: service and date",
+              "One “order again” email about a month after an order is finished. It has an unsubscribe link",
               "Nobody",
             ],
             [
