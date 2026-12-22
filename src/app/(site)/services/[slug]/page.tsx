@@ -146,8 +146,8 @@ export default async function ServicePage({ params }: { params: Promise<{ slug: 
           )}
 
           {/* On phones the order panel sits here, right after the samples. */}
-          <div className="lg:hidden">
-            <ServiceOrderPanel service={service} rating={reviews.count > 0 ? { average: reviews.average, count: reviews.count } : undefined} />
+          <div id="order" className="scroll-mt-24 lg:hidden">
+            <ServiceOrderPanel stickyBar service={service} rating={reviews.count > 0 ? { average: reviews.average, count: reviews.count } : undefined} />
             {notify}
           </div>
 

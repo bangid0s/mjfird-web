@@ -7,6 +7,7 @@ import Reveal from "@/components/motion/Reveal";
 import StudioTime from "@/components/layout/StudioTime";
 import BackToTop from "@/components/layout/BackToTop";
 import SocialIcon from "@/components/ui/SocialIcon";
+import { footerNavLinks } from "@/lib/nav-links";
 
 export default function Footer({
   socials,
@@ -36,7 +37,7 @@ export default function Footer({
     { label: "Terms", href: "/terms" },
   ];
   const sitemap = [
-    ...links.filter((l) => l.href !== "/contact" && !legalLinks.some((item) => item.href === l.href)),
+    ...footerNavLinks(links).filter((l) => l.href !== "/contact" && !legalLinks.some((item) => item.href === l.href)),
     ...legalLinks,
   ];
 

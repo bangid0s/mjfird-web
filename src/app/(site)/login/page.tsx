@@ -3,6 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import AuthShell from "@/components/auth/AuthShell";
 import { Divider, GoogleButton, SignInForm } from "@/components/auth/AuthForms";
+import { isRequestPath } from "@/lib/request-draft";
 import { getUser, isGoogleEnabled, safeNext } from "@/lib/auth/session";
 
 export const metadata: Metadata = { title: "Sign in", robots: { index: false } };
@@ -21,12 +22,17 @@ export default async function LoginPage({
   const next = safeNext(params.next);
   const [{ user }, google] = await Promise.all([getUser(), isGoogleEnabled()]);
   if (user) redirect(next);
+  const sending = isRequestPath(next);
 
   return (
     <AuthShell
       eyebrow="Client account"
-      title="Sign in"
-      intro="Track your commission requests, see quotes, and message me directly."
+      title={sending ? "Sign in to send your request" : "Sign in"}
+      intro={
+        sending
+          ? "Your brief is saved in this browser. Sign in and you go straight back to it, ready to send."
+          : "Track your commission requests, see quotes, and message me directly."
+      }
       footer={
         <>
           New here?{" "}

@@ -83,6 +83,9 @@ export type TestimonialRow = {
   updated_at: string | null;
   /** Pinned to lead the home page. At most one (migration 0048). */
   featured: boolean;
+  /** Where a hand-added review was first posted (migration 0063). */
+  source: string | null;
+  source_url: string | null;
 };
 
 export type BlogPostRow = {

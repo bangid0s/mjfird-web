@@ -1,13 +1,15 @@
 import { createPublicClient } from "@/lib/supabase/public";
 import { testimonials as placeholderTestimonials, type Testimonial } from "@/lib/placeholder-data";
 import { featuredThenNewest, newestFirst, postedAt } from "@/lib/reviews-order";
+import { cleanSourceUrl, isReviewSource } from "@/lib/review-source";
 import { isSupabaseConfigured } from "./config";
 import type { TestimonialRow } from "@/lib/supabase/types";
 
 // Explicit columns: the public site never needs the request link itself.
 // Tried in order, so the site keeps working before the newer migrations land:
-// 0048 adds `featured`, 0033 adds the review columns.
+// 0063 adds the source, 0048 adds `featured`, 0033 adds the review columns.
 const COLUMN_SETS = [
+  "id, quote, name, role, avatar_url, rating, request_id, service_id, service_title, sort_order, created_at, submitted_at, featured, source, source_url",
   "id, quote, name, role, avatar_url, rating, request_id, service_id, service_title, sort_order, created_at, submitted_at, featured",
   "id, quote, name, role, avatar_url, rating, request_id, service_id, service_title, sort_order, created_at, submitted_at",
   "id, quote, name, role, avatar_url, sort_order, created_at",
@@ -27,6 +29,8 @@ type PublicRow = Pick<
   | "created_at"
   | "submitted_at"
   | "featured"
+  | "source"
+  | "source_url"
 >;
 
 const EMPTY_ROW: Omit<PublicRow, "id" | "quote" | "name" | "created_at"> = {
@@ -38,10 +42,13 @@ const EMPTY_ROW: Omit<PublicRow, "id" | "quote" | "name" | "created_at"> = {
   service_title: null,
   submitted_at: null,
   featured: false,
+  source: null,
+  source_url: null,
 };
 
 function mapRow(partial: Partial<PublicRow>): Testimonial {
   const row = { ...EMPTY_ROW, ...partial } as PublicRow;
+  const source = isReviewSource(row.source) ? row.source : undefined;
   return {
     id: row.id,
     quote: row.quote,
@@ -50,6 +57,8 @@ function mapRow(partial: Partial<PublicRow>): Testimonial {
     avatarUrl: row.avatar_url ?? undefined,
     rating: row.rating ?? undefined,
     verified: row.request_id !== null,
+    source,
+    sourceUrl: (source && row.source_url && cleanSourceUrl(row.source_url)) || undefined,
     serviceId: row.service_id ?? undefined,
     serviceTitle: row.service_title ?? undefined,
     featured: row.featured === true,

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import RequestForm from "@/components/services/RequestForm";
 import TrackOnView from "@/components/analytics/TrackOnView";
 import { getStorefrontService } from "@/lib/data/services";
-import { requireUser } from "@/lib/auth/session";
+import { getUser } from "@/lib/auth/session";
 import { effectiveAvailability } from "@/lib/services/storefront";
 import { refreshDiscountFor } from "@/lib/discord/sync";
 
@@ -19,15 +19,14 @@ export default async function RequestPage({
 }) {
   const { slug } = await params;
   const query = await searchParams;
-  const qs = new URLSearchParams(query as Record<string, string>).toString();
-  const { supabase, user } = await requireUser(`/services/${slug}/request${qs ? `?${qs}` : ""}`);
-
-  const service = await getStorefrontService(slug);
+  // Open to everyone: visitors write the brief first and sign in to send it.
+  // submitRequest() and the database both refuse a request without an account.
+  const [{ supabase, user }, service] = await Promise.all([getUser(), getStorefrontService(slug)]);
   if (!service) notFound();
 
   const [{ data: profile }, discount] = await Promise.all([
-    supabase.from("client_profiles").select("display_name").eq("id", user.id).maybeSingle(),
-    refreshDiscountFor(supabase, user),
+    user ? supabase.from("client_profiles").select("display_name").eq("id", user.id).maybeSingle() : { data: null },
+    user ? refreshDiscountFor(supabase, user) : { percent: 0, label: null },
   ]);
   const closed = effectiveAvailability(service.availability, service.slotsTotal, service.slotsTaken) === "closed";
 
@@ -56,8 +55,8 @@ export default async function RequestPage({
       ) : (
         <RequestForm
           service={service}
-          userId={user.id}
-          email={user.email ?? ""}
+          userId={user?.id ?? null}
+          email={user?.email ?? ""}
           defaultName={profile?.display_name ?? ""}
           discountPercent={discount.percent}
           discountLabel={discount.label}

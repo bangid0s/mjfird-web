@@ -115,12 +115,12 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
 
         <FieldSection
           title="Menu"
-          description="The links in the site header, in this order. Contact always shows as the button."
+          description="The links in the site header, in this order. Pages you leave out stay reachable: Gallery is a tab on Work, and Gallery, Reviews, Blog and Break-Boy are always in the footer."
         >
           <RowsField
             name="nav_links"
             label="Menu links"
-            hint="Paths start with a slash: /work, /services, /about, /dance, /gallery, /blog, /contact."
+            hint="Paths start with a slash: /services, /studios, /work, /shop, /about, /gallery, /blog, /dance, /contact."
             columns={[
               { label: "Label", placeholder: "Work" },
               { label: "Path", placeholder: "/work" },

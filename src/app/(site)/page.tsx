@@ -7,6 +7,7 @@ import SectionBand, { type SectionTone } from "@/components/layout/SectionBand";
 import { getProjects } from "@/lib/data/projects";
 import { getStorefrontServices } from "@/lib/data/services";
 import { getTestimonials } from "@/lib/data/testimonials";
+import { MIN_RATINGS_FOR_HERO, overallRating } from "@/lib/review-source";
 import { getProfile } from "@/lib/data/profile";
 import { getSiteSettings } from "@/lib/data/site-settings";
 import JsonLd from "@/components/seo/JsonLd";
@@ -52,6 +53,7 @@ export default async function Home() {
     getSiteSettings(),
   ]);
   const featured = projects.filter((p) => p.featured);
+  const rating = overallRating(testimonials);
   const homeServices = services.slice(0, 3);
 
   return (
@@ -92,6 +94,7 @@ export default async function Home() {
         headline={settings.heroHeadline}
         stats={settings.stats}
         proofNote={settings.heroProofNote}
+        rating={rating.count >= MIN_RATINGS_FOR_HERO ? rating : undefined}
       />
 
       {/* Featured work — deliberately untinted: the artwork supplies the colour. */}

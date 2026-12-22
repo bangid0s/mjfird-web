@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import SectionHeader from "@/components/ui/SectionHeader";
+import WorkTabs from "@/components/work/WorkTabs";
 import WorkGrid from "@/components/work/WorkGrid";
 import { getProjects } from "@/lib/data/projects";
 
@@ -13,6 +14,7 @@ export default async function WorkPage() {
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-14 sm:pt-20">
+      <WorkTabs active="projects" />
       <SectionHeader
         index={1}
         as="h1"

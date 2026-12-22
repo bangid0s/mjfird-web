@@ -12,7 +12,7 @@ import AccountLink from "@/components/layout/AccountLink";
 import NotificationBell from "@/components/layout/NotificationBell";
 import SlotBadge from "@/components/slots/SlotBadge";
 import type { SlotState } from "@/lib/slots";
-import { partitionNavLinks } from "@/lib/nav-links";
+import { isNavActive, partitionNavLinks } from "@/lib/nav-links";
 import SocialIcon from "@/components/ui/SocialIcon";
 
 type NavLink = { label: string; href: string };
@@ -140,8 +140,7 @@ export default function Nav({
 
           <nav aria-label="Primary" className="hidden items-center gap-6 lg:flex xl:gap-8">
             {primary.map((link) => {
-              // A section stays lit on its sub-pages: /shop on /shop/cart.
-              const active = pathname === link.href || (link.href !== "/" && pathname.startsWith(`${link.href}/`));
+              const active = isNavActive(pathname, link.href, links);
               return (
                 <Link
                   key={link.href}
@@ -213,7 +212,7 @@ export default function Nav({
           >
             <div className="container-page flex flex-1 flex-col py-2">
               {sheetList.map((link, i) => {
-                const active = pathname === link.href;
+                const active = isNavActive(pathname, link.href, links);
                 return (
                 <motion.div
                   key={link.href}

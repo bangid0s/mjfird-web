@@ -3,7 +3,8 @@ import Link from "next/link";
 import SectionHeader from "@/components/ui/SectionHeader";
 import Stars from "@/components/reviews/Stars";
 import ReviewsBrowser from "@/components/reviews/ReviewsBrowser";
-import { getAllReviews, summarize } from "@/lib/data/testimonials";
+import { getAllReviews } from "@/lib/data/testimonials";
+import { overallRating } from "@/lib/review-source";
 import { getSiteSettings } from "@/lib/data/site-settings";
 
 export const metadata: Metadata = {
@@ -13,7 +14,7 @@ export const metadata: Metadata = {
 
 export default async function ReviewsPage() {
   const [reviews, settings] = await Promise.all([getAllReviews(), getSiteSettings()]);
-  const { average, count } = summarize(reviews);
+  const { average, count } = overallRating(reviews);
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-14 sm:pt-20">
@@ -22,13 +23,13 @@ export default async function ReviewsPage() {
         as="h1"
         eyebrow={settings.testimonialsSectionEyebrow}
         title="Client reviews"
-        description="Every review, newest first. Verified reviews were written by clients from a completed commission on this site."
+        description="Every review, newest first. Verified reviews were written by clients from a completed commission on this site; the others say where they were first posted."
         action={
           count > 0 ? (
             <p className="flex items-center gap-3">
               <Stars rating={average} />
               <span className="mono-meta">
-                {average.toFixed(1)} · {count} verified
+                {average.toFixed(1)} · {count} rated {count === 1 ? "review" : "reviews"}
               </span>
             </p>
           ) : reviews.length > 0 ? (

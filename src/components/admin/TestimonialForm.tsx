@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Field, fieldInputClasses } from "@/components/admin/Field";
 import ImageUploader from "@/components/admin/ImageUploader";
+import { REVIEW_SOURCES } from "@/lib/review-source";
 import type { TestimonialRow } from "@/lib/supabase/types";
 import SubmitButton, { FormActions } from "@/components/admin/SubmitButton";
 
@@ -60,6 +61,43 @@ export default function TestimonialForm({
           <input name="role" defaultValue={testimonial?.role ?? ""} className={fieldInputClasses} />
         </Field>
       </div>
+
+      {!verified && (
+        <>
+          <div className="grid gap-8 sm:grid-cols-2">
+            <Field label="First posted on" hint="Shown under the review, so visitors know where it comes from.">
+              <select name="source" defaultValue={testimonial?.source ?? ""} className={fieldInputClasses}>
+                <option value="">Not from a platform</option>
+                {REVIEW_SOURCES.map((s) => (
+                  <option key={s.value} value={s.value}>
+                    {s.value === "other" ? "Another site" : s.label}
+                  </option>
+                ))}
+              </select>
+            </Field>
+            <Field label="Stars" hint="Copy the client's rating exactly. Counts toward the homepage rating only when a platform is chosen.">
+              <select name="rating" defaultValue={testimonial?.rating ?? ""} className={fieldInputClasses}>
+                <option value="">No rating</option>
+                {[5, 4, 3, 2, 1].map((n) => (
+                  <option key={n} value={n}>
+                    {n}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          </div>
+          <Field label="Link to the review or profile (optional)" hint="Starts with https://. Needs a platform chosen above.">
+            <input
+              name="source_url"
+              type="url"
+              pattern="https://.*"
+              title="A link that starts with https://"
+              defaultValue={testimonial?.source_url ?? ""}
+              className={fieldInputClasses}
+            />
+          </Field>
+        </>
+      )}
 
       <ImageUploader name="avatar_url" label="Avatar (optional)" initialUrl={testimonial?.avatar_url} />
 
