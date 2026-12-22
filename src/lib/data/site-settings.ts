@@ -134,14 +134,11 @@ export type SiteSettings = {
 };
 
 export const defaultNavLinks = [
-  { label: "Work", href: "/work" },
   { label: "Services", href: "/services" },
-  { label: "About", href: "/about" },
-  { label: "Dance", href: "/dance" },
-  { label: "Gallery", href: "/gallery" },
+  { label: "For Studios", href: "/studios" },
+  { label: "Work", href: "/work" },
   { label: "Shop", href: "/shop" },
-  { label: "Blog", href: "/blog" },
-  { label: "Contact", href: "/contact" },
+  { label: "About", href: "/about" },
 ];
 
 const placeholderSettings: SiteSettings = {

@@ -5,7 +5,9 @@ import HeroMedia from "@/components/hero/HeroMedia";
 import HeroMotionFrame from "@/components/hero/HeroMotionFrame";
 import KineticWordmark from "@/components/hero/KineticWordmark";
 import MagneticButton from "@/components/ui/MagneticButton";
+import Link from "next/link";
 import ProofLine from "@/components/ui/ProofLine";
+import Stars from "@/components/reviews/Stars";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import type { HeroSlide } from "@/lib/data/site-settings";
 import { cn } from "@/lib/cn";
@@ -45,6 +47,7 @@ export default function Hero({
   headline,
   stats,
   proofNote,
+  rating,
 }: {
   mediaType: "none" | "image" | "video" | "youtube";
   mediaUrl: string;
@@ -64,6 +67,8 @@ export default function Hero({
   headline: string;
   stats: { value: number; suffix: string; label: string }[];
   proofNote: string;
+  /** Average of the published client ratings. Left out until there are enough of them. */
+  rating?: { average: number; count: number };
 }) {
   const reducedMotion = usePrefersReducedMotion();
   const [index, setIndex] = useState(0);
@@ -146,6 +151,20 @@ export default function Hero({
               </MagneticButton>
             </div>
           </div>
+
+          {rating && (
+            <Link
+              href="/reviews"
+              data-cursor="view"
+              className="flex min-h-6 flex-wrap items-center gap-x-3 gap-y-1 text-body-sm text-ink-muted transition-colors duration-[var(--duration-fast)] hover:text-ink"
+            >
+              <Stars rating={rating.average} />
+              <span>
+                <span className="font-medium text-ink">{rating.average.toFixed(1)}</span> from {rating.count} client reviews{" "}
+                <span aria-hidden="true">→</span>
+              </span>
+            </Link>
+          )}
 
           <ProofLine stats={stats} note={proofNote} className="mt-3 w-full max-w-xl" />
         </div>

@@ -59,8 +59,9 @@ export async function proxy(request: NextRequest) {
   const path = request.nextUrl.pathname;
   const isAdminRoute = path.startsWith("/admin");
 
-  // Client-only pages: send signed-out visitors to the client login.
-  const isClientRoute = path.startsWith("/account") || /^\/services\/[^/]+\/request$/.test(path);
+  // Client-only pages: send signed-out visitors to the client login. The
+  // request form is not one of them: a brief can be written before signing in.
+  const isClientRoute = path.startsWith("/account");
   if (isClientRoute && !user) {
     const loginUrl = new URL("/login", request.url);
     loginUrl.searchParams.set("next", path + request.nextUrl.search);

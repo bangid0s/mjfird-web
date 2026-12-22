@@ -1,3 +1,4 @@
+import ClearSubmittedDraft from "@/components/services/ClearSubmittedDraft";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import TrackOnView from "@/components/analytics/TrackOnView";
@@ -61,6 +62,7 @@ export default async function ClientRequestPage({
 
   return (
     <>
+    {submitted && <ClearSubmittedDraft />}
     {submitted && (
       <TrackOnView
         event="generate_lead"

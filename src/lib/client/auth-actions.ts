@@ -3,6 +3,7 @@
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { isRequestPath } from "@/lib/request-draft";
 import { safeNext } from "@/lib/auth/session";
 import { requestOrigin as origin } from "@/lib/auth/origin";
 
@@ -73,7 +74,8 @@ export async function signUpWithEmail(_prev: AuthState, formData: FormData): Pro
 
   // With email confirmation on, there's no session until the link is clicked.
   if (!data.session) {
-    return { message: `Almost there — I've sent a confirmation link to ${parsed.data.email}.` };
+    const back = isRequestPath(next) ? " Open it in this same browser: your brief is waiting here." : "";
+    return { message: `Almost there — I've sent a confirmation link to ${parsed.data.email}.${back}` };
   }
   redirect(next);
 }

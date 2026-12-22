@@ -1,9 +1,11 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
+import Link from "next/link";
 import MagneticButton from "@/components/ui/MagneticButton";
 import AvailabilityBadge from "@/components/services/AvailabilityBadge";
 import Stars from "@/components/reviews/Stars";
+import MobileActionBar from "@/components/services/MobileActionBar";
 import CharacterStepper from "@/components/services/CharacterStepper";
 import LicensePicker from "@/components/services/LicensePicker";
 import BackgroundPicker from "@/components/services/BackgroundPicker";
@@ -19,10 +21,13 @@ import { clampExtraCharacters, effectiveAvailability, formatUSD, quote, type Lic
 export default function ServiceOrderPanel({
   service,
   rating,
+  stickyBar = false,
 }: {
   service: StorefrontService;
   /** Published verified reviews for this service, if any. */
   rating?: { average: number; count: number };
+  /** Keep the total and the request button at the bottom of the screen on phones. */
+  stickyBar?: boolean;
 }) {
   const [packageId, setPackageId] = useState(service.packages[0]?.id ?? "");
   const [addonIds, setAddonIds] = useState<string[]>([]);
@@ -31,6 +36,7 @@ export default function ServiceOrderPanel({
   const [backgroundId, setBackgroundId] = useState(service.backgrounds[0]?.id ?? "");
   // The panel renders twice (mobile + desktop): each copy needs its own radio group.
   const group = useId();
+  const requestRef = useRef<HTMLDivElement>(null);
 
   const status = effectiveAvailability(service.availability, service.slotsTotal, service.slotsTaken);
   const selected = service.packages.find((p) => p.id === packageId);
@@ -52,6 +58,8 @@ export default function ServiceOrderPanel({
   // messaged, paid from the account), just priced by me after reading the brief.
   const isQuote = service.packages.length === 0;
   const requestHref = `/services/${service.slug}/request${!isQuote && params.size ? `?${params.toString()}` : ""}`;
+
+  const requestLabel = status === "waitlist" ? "Join the waitlist" : isQuote ? "Request a quote" : "Request this service";
 
   return (
     <div className="flex flex-col gap-6 border border-line bg-bg-raised/60 p-5 sm:p-6">
@@ -197,13 +205,29 @@ export default function ServiceOrderPanel({
           Closed for new requests right now.
         </p>
       ) : (
-        <MagneticButton href={requestHref} size="lg" arrow className="w-full justify-center">
-          {status === "waitlist" ? "Join the waitlist" : isQuote ? "Request a quote" : "Request this service"}
-        </MagneticButton>
+        <div ref={requestRef}>
+          <MagneticButton href={requestHref} size="lg" arrow className="w-full justify-center">
+            {requestLabel}
+          </MagneticButton>
+        </div>
+      )}
+
+      {stickyBar && status !== "closed" && (
+        <MobileActionBar watch={requestRef}>
+          <a href="#order" className="flex min-w-0 flex-col">
+            <span className="truncate text-[13px] text-ink-muted">{selected ? selected.name : "Price"} · <span className="underline underline-offset-4">Options</span></span>
+            <span aria-live="polite" className="text-body font-medium text-ink">
+              {priced ? formatUSD(priced.total) : "Quoted for your brief"}
+            </span>
+          </a>
+          <Link href={requestHref} className="spec shrink-0 bg-accent px-5 py-3.5 text-accent-ink transition-[filter] active:brightness-90">
+            {status === "waitlist" ? "Join waitlist" : isQuote ? "Get a quote" : "Request"}
+          </Link>
+        </MobileActionBar>
       )}
 
       <p className="text-[13px] leading-snug text-ink-faint">
-        No payment now. Sign in with Google or email to send a request — once I accept it, you&apos;ll pay in USD from your account.
+        No payment now. Write your brief first; you only sign in, with Google or email, when you send it. Once I accept it, you&apos;ll pay in USD from your account.
       </p>
     </div>
   );

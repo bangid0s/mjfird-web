@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import SectionHeader from "@/components/ui/SectionHeader";
+import WorkTabs from "@/components/work/WorkTabs";
 import GalleryBrowser from "@/components/gallery/GalleryBrowser";
 import GalleryFromQuery from "@/components/gallery/GalleryFromQuery";
 import { getGalleryItems } from "@/lib/data/gallery";
@@ -22,6 +23,7 @@ export default async function GalleryPage() {
 
   return (
     <div className="container-page pb-[var(--space-section)] pt-14 sm:pt-20">
+      <WorkTabs active="gallery" />
       <SectionHeader
         index={1}
         as="h1"

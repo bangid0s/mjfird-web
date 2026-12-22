@@ -14,7 +14,7 @@ import { refreshDiscountFor } from "@/lib/discord/sync";
 import { isQuoteRequest } from "@/lib/commissions/quote";
 import { FOUND_VIA_ANSWER_ID, FOUND_VIA_QUESTION, foundViaLabel, isFoundVia } from "@/lib/found-via";
 
-export type RequestState = { error?: string; done?: boolean } | undefined;
+export type RequestState = { error?: string; done?: boolean; signIn?: boolean } | undefined;
 
 const answerSchema = z.object({
   id: z.string().max(64),
@@ -36,7 +36,7 @@ export async function submitRequest(_prev: RequestState, formData: FormData): Pr
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { error: "Your session expired. Please sign in again." };
+  if (!user) return { error: "You're signed out. Your brief is saved in this browser; sign in to send it.", signIn: true };
 
   const serviceId = String(formData.get("service_id") ?? "");
   const { data: row } = await supabase.from("services").select("*").eq("id", serviceId).maybeSingle();

@@ -150,6 +150,12 @@ export default async function PrivacyPage() {
           Your light or dark theme choice and sound on or off choice are saved in your browser&apos;s local storage, not
           in cookies.
         </p>
+        <p>
+          A commission request you start but haven&apos;t sent, with any files you add, is also kept in your
+          browser&apos;s own storage so you can sign in without losing it. It reaches me only when you send the request.
+          Once you do, it is removed from the browser. An unsent one is ignored after 7 days; &ldquo;Start over&rdquo; on the
+          form removes it right away.
+        </p>
       </LegalSection>
 
       <LegalSection id="other" title="Age and changes">

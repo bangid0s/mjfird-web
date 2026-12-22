@@ -2,6 +2,7 @@ import ClampedQuote from "@/components/reviews/ClampedQuote";
 import ReviewAvatar from "@/components/reviews/ReviewAvatar";
 import Stars from "@/components/reviews/Stars";
 import VerifiedBadge from "@/components/reviews/VerifiedBadge";
+import { reviewSourceLabel } from "@/lib/review-source";
 import type { Testimonial } from "@/lib/placeholder-data";
 
 /** Who said it. Always carries a mark: the portrait, or initials when there is none. */
@@ -23,12 +24,32 @@ export function ReviewAttribution({
           {t.role && <span className="text-body-sm text-ink-muted">{t.role}</span>}
         </span>
       </span>
-      {t.verified && <VerifiedBadge serviceTitle={showService ? t.serviceTitle : undefined} />}
+      {t.verified ? (
+        <VerifiedBadge serviceTitle={showService ? t.serviceTitle : undefined} />
+      ) : t.source ? (
+        <SourceCredit source={t.source} url={t.sourceUrl} />
+      ) : null}
     </figcaption>
   );
 }
 
-/** Quote + attribution. Verified reviews also show stars and what was commissioned. */
+/** Where a review from another platform was first posted, linked when there is an address. */
+function SourceCredit({ source, url }: { source: NonNullable<Testimonial["source"]>; url?: string }) {
+  const text = `Posted on ${reviewSourceLabel(source)}`;
+  if (!url) return <span className="mono-meta text-ink-muted">{text}</span>;
+  return (
+    <a
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="mono-meta self-start text-ink-muted underline decoration-line-strong underline-offset-4 transition-colors hover:text-ink"
+    >
+      {text} <span aria-hidden="true">↗</span>
+    </a>
+  );
+}
+
+/** Quote + attribution. Stars show when it has a rating; verified ones also name the commission. */
 export function ReviewBody({
   t,
   showService = true,

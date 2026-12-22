@@ -32,3 +32,28 @@ export function normalizeNavHref(raw: string, siteHost: string): string {
   if (value.startsWith("//")) return "";
   return value.length > 1 ? value.replace(/\/+$/, "") || "/" : value;
 }
+
+/** Public pages that must stay reachable from the footer even when the menu leaves them out. */
+const FOOTER_PAGES: NavLink[] = [
+  { label: "Gallery", href: "/gallery" },
+  { label: "Reviews", href: "/reviews" },
+  { label: "Blog", href: "/blog" },
+  { label: "Break-Boy", href: "/dance" },
+];
+
+/** The footer sitemap: the menu in its own order, then every public page the menu skips. */
+export function footerNavLinks(menu: NavLink[]): NavLink[] {
+  const { primary } = partitionNavLinks([...menu, ...FOOTER_PAGES], Infinity);
+  return primary;
+}
+
+/**
+ * Whether a menu link is the section being viewed. A section stays lit on its
+ * sub-pages (/shop on /shop/cart). The gallery is a tab of Work, so it lights
+ * Work, unless the menu carries its own gallery link.
+ */
+export function isNavActive(pathname: string, href: string, links: NavLink[]): boolean {
+  const within = (base: string) => pathname === base || (base !== "/" && pathname.startsWith(`${base}/`));
+  if (within(href)) return true;
+  return href === "/work" && within("/gallery") && !links.some((l) => l.href === "/gallery");
+}

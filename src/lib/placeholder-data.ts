@@ -1,3 +1,4 @@
+import type { ReviewSource } from "@/lib/review-source";
 import type { CoverFit } from "@/lib/supabase/types";
 
 export type Project = {
@@ -140,10 +141,13 @@ export type Testimonial = {
   name: string;
   role: string;
   avatarUrl?: string;
-  /** 1–5, only on verified reviews. */
+  /** 1–5, on verified reviews and on ones credited to another platform. */
   rating?: number;
   /** Written by a real client from a completed commission on this site. */
   verified?: boolean;
+  /** Where a hand-added review was first posted, and the link to it. */
+  source?: ReviewSource;
+  sourceUrl?: string;
   serviceId?: string;
   serviceTitle?: string;
   /** Pinned to lead the home page. */
