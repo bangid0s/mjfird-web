@@ -8,7 +8,7 @@ import { z } from "zod";
 */
 
 export const PROTOCOL_VERSIONS = ["2025-06-18", "2025-03-26", "2024-11-05"] as const;
-export const SERVER_INFO = { name: "mjfird-admin", version: "1.0.0" };
+export const SERVER_INFO = { name: "mjfird-admin", version: "1.1.0" };
 
 export type ToolResult = { content: { type: "text"; text: string }[]; isError?: boolean };
 
@@ -19,6 +19,8 @@ export type Tool<S extends z.ZodType = z.ZodType> = {
   input: S;
   /** true = changes data on the site. Shown to the client as a non-read-only hint. */
   writes?: boolean;
+  /** true = the client hears about it and it can't be taken back. Shown as a destructive, open-world hint so Claude asks first. */
+  contactsClient?: boolean;
   run: (args: z.infer<S>) => Promise<unknown>;
 };
 
@@ -53,9 +55,9 @@ function describe(tool: Tool) {
     annotations: {
       title: tool.title,
       readOnlyHint: !tool.writes,
-      destructiveHint: false,
-      idempotentHint: true,
-      openWorldHint: false,
+      destructiveHint: tool.contactsClient === true,
+      idempotentHint: !tool.contactsClient,
+      openWorldHint: tool.contactsClient === true,
     },
   };
 }
@@ -81,7 +83,9 @@ async function callTool(tools: Tool[], params: Record<string, unknown> | undefin
 const INSTRUCTIONS =
   "Private admin tools for mjfird.com (M.J Fird's commission and shop site). " +
   "Prices are USD. Order refs: commissions start at 1001, shop orders at 5001. " +
-  "Accepting, pricing, delivering or messaging commission orders is done in mjfird.com/admin, not here.";
+  "Accepting, declining, delivering or completing an order emails the client at once and can't be undone: " +
+  "show Fird the order, the price and the note first, and only call those tools after he says yes to that exact step. " +
+  "Marking paid, cancelling, refunds, uploading files and messaging clients are done in mjfird.com/admin, not here.";
 
 async function handleOne(tools: Tool[], msg: JsonRpcRequest): Promise<JsonRpcResponse | null> {
   const id = msg.id ?? null;

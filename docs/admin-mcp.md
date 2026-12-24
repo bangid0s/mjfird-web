@@ -1,6 +1,6 @@
 # Admin MCP (Claude connector)
 
-A private MCP server that lets Claude read and lightly manage mjfird.com.
+A private MCP server that lets Claude and Fird HQ read and manage mjfird.com.
 Code: `src/app/api/mcp/[key]/route.ts` and `src/lib/mcp/`.
 
 ## Tools
@@ -10,6 +10,11 @@ Code: `src/app/api/mcp/[key]/route.ts` and `src/lib/mcp/`.
 | `get_overview` | Open orders by status, new inquiries, money received this month and last month (Asia/Jakarta months) | no |
 | `list_commission_orders` | Commission requests (open ones by default, or one status) | no |
 | `get_commission_order` | One order by ref (e.g. 1042): brief, answers, pricing, message thread | no |
+| `set_commission_stage` | Move an order in progress to a work stage | yes (no email; in-account notification when moving forward) |
+| `accept_commission_order` | Accept with the final price, optional PayPal link and note | yes, **emails the client** |
+| `decline_commission_order` | Decline with an optional note | yes, **emails the client** |
+| `deliver_commission_order` | Mark delivered; refuses without files or a delivery link | yes, **emails the client**, may add to the gallery |
+| `complete_commission_order` | Mark completed, free the slot | yes, **emails the client** |
 | `list_inquiries` | Contact-form inquiries | no |
 | `set_inquiry_status` | Mark an inquiry new / read / archived | yes (admin inbox only) |
 | `list_services` | Services with availability, slots, package prices | no |
@@ -18,9 +23,15 @@ Code: `src/app/api/mcp/[key]/route.ts` and `src/lib/mcp/`.
 | `update_shop_product` | Change price, draft/published, stock | yes (public) |
 | `list_shop_orders` | Shop orders with items and shipping status | no |
 
-Not included on purpose: accepting, pricing, delivering or messaging commission
-orders, and refunds. Those send client emails and are guarded around PayPal;
-they stay in /admin.
+The four tools that email a client need `confirm: true` and are marked as
+destructive, so Claude asks first. Fird HQ (the artifact) shows its own confirm
+popup before calling them. They share their code with the buttons in /admin
+(`src/lib/commissions/order-moves.ts`), so rules and emails are the same.
+
+Not included on purpose: marking paid, cancelling, refunds, uploading files and
+messages. The database only allows paid and cancel from a signed-in admin, and a
+message written with the service key would show as if the client wrote it. They
+stay in /admin.
 
 ## Turn it on
 

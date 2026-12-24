@@ -5,10 +5,19 @@ import { after } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { sendEmail } from "@/lib/email";
 import { manualAdvanceConflict, manualWritePlan, priceOf, toNumber } from "@/lib/commissions/status";
-import { isQuoteRequest } from "@/lib/commissions/quote";
+import {
+  acceptOrder,
+  addToGalleryIfShareable,
+  bumpSlots,
+  completeOrder,
+  declineOrder,
+  deliverOrder,
+  moveStage,
+  refreshOrder,
+  type OrderMoveDeps,
+} from "@/lib/commissions/order-moves";
 import {
   PaymentUrlError,
-  acceptEmailCopy,
   normalizePaymentUrl,
   paymentReadyEmailCopy,
   paymentWriteMessage,
@@ -17,7 +26,7 @@ import {
 import { DeliveryUrlError, normalizeDeliveryUrl } from "@/lib/commissions/delivery-link";
 import { readPaypalSandboxConfig } from "@/lib/payments/config";
 import { formatUSD } from "@/lib/services/storefront";
-import type { CommissionRequestRow, CommissionStatus } from "@/lib/supabase/types";
+import type { CommissionRequestRow } from "@/lib/supabase/types";
 import { publishDeliveryToGallery } from "@/lib/commissions/delivery-gallery-run";
 
 type State = { error?: string } | undefined;
@@ -55,30 +64,22 @@ async function load(id: string) {
   return { supabase, req: data as CommissionRequestRow };
 }
 
-function refresh(id: string) {
-  revalidatePath("/admin/requests");
-  revalidatePath(`/admin/requests/${id}`);
-  revalidatePath(`/account/requests/${id}`);
-  revalidatePath("/account");
+/** What the shared order steps need, running as the signed-in artist. */
+function moves(supabase: Awaited<ReturnType<typeof createClient>>): OrderMoveDeps {
+  return {
+    db: supabase,
+    revalidate: revalidatePath,
+    email: (mail) => {
+      emailLater(mail);
+      return null;
+    },
+    extra: (job) => job(),
+    publishToGallery: publishDeliveryToGallery,
+  };
 }
 
-/**
- * A shareable delivered order lands in the public gallery by itself. Runs
- * after the request is saved and never fails the action: a gallery problem
- * is logged, the delivery stands.
- */
-async function addToGalleryIfShareable(
-  supabase: Awaited<ReturnType<typeof createClient>>,
-  req: CommissionRequestRow,
-) {
-  const result = await publishDeliveryToGallery(supabase, req);
-  if (result.status === "added") {
-    revalidatePath("/gallery");
-    revalidatePath("/admin/gallery");
-    revalidatePath("/services", "layout");
-  } else if (result.status === "failed") {
-    console.error(`Gallery: could not add request ${req.id}: ${result.reason}`);
-  }
+function refresh(id: string) {
+  refreshOrder({ revalidate: revalidatePath }, id);
 }
 
 function missingDbObject(message: string, name: string) {
@@ -93,75 +94,18 @@ async function checkoutTableState(supabase: Awaited<ReturnType<typeof createClie
   return "unknown" as const;
 }
 
-/** Slot counting is bookkeeping: if it fails, the request change still stands, so log instead of erroring. */
-async function bumpSlots(supabase: Awaited<ReturnType<typeof createClient>>, serviceId: string | null, delta: 1 | -1) {
-  if (!serviceId) return;
-  try {
-    const { data } = await supabase.from("services").select("slots_taken").eq("id", serviceId).single();
-    if (!data) return;
-    const { error } = await supabase
-      .from("services")
-      .update({ slots_taken: Math.max(0, (data.slots_taken ?? 0) + delta) })
-      .eq("id", serviceId);
-    if (error) console.error("[requests] slot count not updated:", error.message);
-    revalidatePath("/services");
-    revalidatePath("/services/[slug]", "page");
-  } catch (err) {
-    console.error("[requests] slot count not updated:", err instanceof Error ? err.message : err);
-  }
-}
-
 export async function acceptRequest(id: string, formData: FormData): Promise<State> {
   return guard(() => acceptRequestNow(id, formData));
 }
 
 async function acceptRequestNow(id: string, formData: FormData) {
   const { supabase, req } = await load(id);
-  if (req.status !== "pending") throw new Error("Only pending requests can be accepted.");
-
   const raw = Number.parseFloat(String(formData.get("final_price") ?? ""));
-  const finalPrice = Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 100) / 100 : priceOf(req);
-  if (isQuoteRequest(req) && !(finalPrice > 0)) throw new Error("This is a custom quote. Enter the price before accepting.");
-  const note = String(formData.get("artist_note") ?? "").trim();
-  const paymentUrl = readPaymentUrl(formData);
-
-  const patch: {
-    status: "awaiting_payment";
-    final_price: number;
-    artist_note: string;
-    accepted_at: string;
-    payment_url?: string;
-  } = {
-    status: "awaiting_payment",
-    final_price: finalPrice,
-    artist_note: note,
-    accepted_at: new Date().toISOString(),
-  };
-  if (paymentUrl) patch.payment_url = paymentUrl;
-
-  const { data: updated, error } = await supabase
-    .from("commission_requests")
-    .update(patch)
-    .eq("id", id)
-    .eq("status", "pending")
-    .select("id");
-  if (error) throw new Error(paymentWriteMessage(error.message) ?? error.message);
-  if (!updated || updated.length === 0) throw new Error("This request changed. Refresh and try again.");
-  refresh(id);
-  await bumpSlots(supabase, req.service_id, 1);
-
-  const mail = acceptEmailCopy({
-    contactName: req.contact_name,
-    serviceTitle: req.service_title,
-    packageName: req.package_name,
-    ref: req.ref,
-    priceLabel: formatUSD(finalPrice),
-    note,
-    paymentReady: Boolean(paymentUrl || safePaymentUrl(req.payment_url)),
-    requestId: id,
+  await acceptOrder(moves(supabase), req, {
+    finalPrice: Number.isFinite(raw) && raw >= 0 ? Math.round(raw * 100) / 100 : priceOf(req),
+    note: String(formData.get("artist_note") ?? "").trim(),
+    paymentUrl: readPaymentUrl(formData),
   });
-  emailLater({ to: req.contact_email, subject: mail.subject, lines: mail.lines, cta: mail.cta });
-  refresh(id);
 }
 
 function readPaymentUrl(formData: FormData) {
@@ -222,30 +166,8 @@ export async function declineRequest(id: string, formData: FormData): Promise<St
 
 async function declineRequestNow(id: string, formData: FormData) {
   const { supabase, req } = await load(id);
-  if (req.status !== "pending") throw new Error("Only pending requests can be declined.");
-  const note = String(formData.get("artist_note") ?? "").trim();
-
-  const { error } = await supabase.from("commission_requests").update({ status: "declined", artist_note: note }).eq("id", id);
-  if (error) throw new Error(error.message);
-
-  emailLater({
-    to: req.contact_email,
-    subject: `About your request for ${req.service_title} (#${req.ref})`,
-    lines: [
-      `Hi ${req.contact_name},`,
-      `Thank you for your request for ${req.service_title}. Unfortunately I'm not able to take it on this time.`,
-      ...(note ? [note] : []),
-    ],
-    cta: { label: "View request", path: `/account/requests/${id}` },
-  });
-  refresh(id);
+  await declineOrder(moves(supabase), req, String(formData.get("artist_note") ?? "").trim());
 }
-
-const NEXT_STATUS: Partial<Record<CommissionStatus, { to: CommissionStatus; stamp?: string }>> = {
-  awaiting_payment: { to: "in_progress", stamp: "paid_at" },
-  in_progress: { to: "delivered", stamp: "delivered_at" },
-  delivered: { to: "completed", stamp: "completed_at" },
-};
 
 /** Move a request one step along the happy path. */
 export async function advanceRequest(id: string): Promise<State> {
@@ -254,65 +176,41 @@ export async function advanceRequest(id: string): Promise<State> {
 
 async function advanceRequestNow(id: string) {
   const { supabase, req } = await load(id);
-  const step = NEXT_STATUS[req.status];
-  if (!step) throw new Error("Nothing to advance.");
-
-  if (req.status === "awaiting_payment") {
-    const { error } = await supabase.rpc("mark_commission_paid_manual", { p_request_id: id });
-    if (error && missingDbObject(error.message, "mark_commission_paid_manual")) {
-      const plan = manualWritePlan({
-        rpcMissing: true,
-        checkoutTable: await checkoutTableState(supabase),
-        paypalEnabled: readPaypalSandboxConfig() !== null,
-      });
-      if (plan !== "legacy") throw new Error("PayPal checkout can't change this request until its database functions are installed.");
-      const { data: updated, error: legacyError } = await supabase
-        .from("commission_requests")
-        .update({ status: "in_progress", paid_at: new Date().toISOString() })
-        .eq("id", id)
-        .eq("status", "awaiting_payment")
-        .select("id");
-      if (legacyError || !updated || updated.length === 0) throw new Error("This request changed. Refresh and try again.");
-    } else if (error) {
-      throw new Error(manualAdvanceConflict(error.message));
-    }
-  } else {
-    const { data: updated, error } = await supabase
-      .from("commission_requests")
-      .update({ status: step.to, ...(step.stamp && { [step.stamp]: new Date().toISOString() }) })
-      .eq("id", id)
-      .eq("status", req.status)
-      .select("id");
-    if (error) throw new Error(error.message);
-    if (!updated || updated.length === 0) {
-      throw new Error("This request changed. Refresh and try again.");
-    }
+  if (req.status === "in_progress") {
+    await deliverOrder(moves(supabase), req);
+    return;
   }
-
-  refresh(id);
-  // A finished commission frees its slot.
-  if (step.to === "completed") await bumpSlots(supabase, req.service_id, -1);
-  if (step.to === "delivered") {
-    await addToGalleryIfShareable(supabase, { ...req, status: "delivered", delivered_at: new Date().toISOString() });
+  if (req.status === "delivered") {
+    await completeOrder(moves(supabase), req);
+    return;
   }
+  if (req.status !== "awaiting_payment") throw new Error("Nothing to advance.");
 
-  const copy: Partial<Record<CommissionStatus, [string, string]>> = {
-    in_progress: [`Work has started on #${req.ref}`, "Payment is confirmed and I've started on your commission."],
-    delivered: [`Your ${req.service_title} is ready (#${req.ref})`, "Your files are ready — open your request to download them."],
-    completed: [
-      `Completed: ${req.service_title} (#${req.ref})`,
-      "This commission is now complete. Thank you so much!\n\nIf you have a minute, you can leave a short review from your request page. It helps other clients feel confident ordering, and you choose whether it's shown publicly.",
-    ],
-  };
-  const [subject, line] = copy[step.to] ?? [];
-  if (subject && line) {
-    emailLater({
-      to: req.contact_email,
-      subject,
-      lines: [`Hi ${req.contact_name},`, line],
-      cta: { label: "View request", path: `/account/requests/${id}` },
+  const { error } = await supabase.rpc("mark_commission_paid_manual", { p_request_id: id });
+  if (error && missingDbObject(error.message, "mark_commission_paid_manual")) {
+    const plan = manualWritePlan({
+      rpcMissing: true,
+      checkoutTable: await checkoutTableState(supabase),
+      paypalEnabled: readPaypalSandboxConfig() !== null,
     });
+    if (plan !== "legacy") throw new Error("PayPal checkout can't change this request until its database functions are installed.");
+    const { data: updated, error: legacyError } = await supabase
+      .from("commission_requests")
+      .update({ status: "in_progress", paid_at: new Date().toISOString() })
+      .eq("id", id)
+      .eq("status", "awaiting_payment")
+      .select("id");
+    if (legacyError || !updated || updated.length === 0) throw new Error("This request changed. Refresh and try again.");
+  } else if (error) {
+    throw new Error(manualAdvanceConflict(error.message));
   }
+
+  emailLater({
+    to: req.contact_email,
+    subject: `Work has started on #${req.ref}`,
+    lines: [`Hi ${req.contact_name},`, "Payment is confirmed and I've started on your commission."],
+    cta: { label: "View request", path: `/account/requests/${id}` },
+  });
   refresh(id);
 }
 
@@ -333,7 +231,7 @@ async function cancelRequestAsAdminNow(id: string) {
     if (plan !== "legacy") throw new Error("PayPal checkout can't change this request until its database functions are installed.");
     const { error: legacyError } = await supabase.from("commission_requests").update({ status: "cancelled" }).eq("id", id);
     if (legacyError) throw new Error("This request changed. Refresh and try again.");
-    if (req.status !== "pending") await bumpSlots(supabase, req.service_id, -1);
+    if (req.status !== "pending") await bumpSlots(moves(supabase), req.service_id, -1);
   } else if (error) {
     throw new Error(manualAdvanceConflict(error.message));
   }
@@ -369,7 +267,7 @@ async function addDeliveryFilesNow(id: string, paths: string[]) {
   refresh(id);
   // Files added after the request was already marked Delivered still count.
   if (req.status === "delivered" || req.status === "completed") {
-    await addToGalleryIfShareable(supabase, { ...req, delivery_paths: [...req.delivery_paths, ...valid] });
+    await addToGalleryIfShareable(moves(supabase), { ...req, delivery_paths: [...req.delivery_paths, ...valid] });
   }
 }
 
@@ -433,16 +331,6 @@ export async function postAdminMessage(id: string, _prev: State, formData: FormD
 export async function setWorkStage(id: string, index: number): Promise<State> {
   return guard(async () => {
     const { supabase, req } = await load(id);
-    const stages = req.work_stages ?? [];
-    if (req.status !== "in_progress" || stages.length === 0) throw new Error("Stages are only used while a request is in progress.");
-    if (!Number.isInteger(index) || index < 0 || index >= stages.length) throw new Error("That stage doesn't exist.");
-    const { error } = await supabase.from("commission_requests").update({ stage_index: index }).eq("id", id).eq("status", "in_progress");
-    if (error) {
-      if (error.message.includes("stage_index")) {
-        throw new Error("Work stages need the database update: run supabase/migrations/0047_work_stages.sql, then try again.");
-      }
-      throw new Error(error.message);
-    }
-    refresh(id);
+    await moveStage(moves(supabase), req, index);
   });
 }

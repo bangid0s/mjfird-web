@@ -3,17 +3,36 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { defineTool, ToolError, type Tool } from "./protocol";
 import { priceOf, toNumber, OPEN_STATUSES } from "@/lib/commissions/status";
 import { AVAILABILITY } from "@/lib/services/storefront";
+import { isQuoteRequest } from "@/lib/commissions/quote";
+import { PaymentUrlError, normalizePaymentUrl } from "@/lib/commissions/payment-link";
+import {
+  OrderMoveError,
+  acceptOrder,
+  completeOrder,
+  declineOrder,
+  deliverOrder,
+  moveStage,
+  type EmailOutcome,
+  type OrderMoveDeps,
+} from "@/lib/commissions/order-moves";
+import type { CommissionRequestRow } from "@/lib/supabase/types";
 
 /*
   The admin MCP's tools. They run with the service-role key, so every query
-  here is written for one reader: the site owner, through Claude.
+  here is written for one reader: the site owner, through Claude and Fird HQ.
 
-  Deliberately left out: accepting / pricing / delivering / messaging
-  commission orders and refunds. Those send client emails and are guarded
-  around PayPal in src/lib/admin/requests-actions.ts — they stay in /admin.
+  Order steps go through src/lib/commissions/order-moves.ts, the same code the
+  buttons in /admin use. The ones that email the client need `confirm: true`.
+
+  Deliberately left out: marking paid, cancelling, refunds and messages. The
+  database only allows those from a signed-in admin (a message written with
+  this key would look like the client wrote it) — they stay in /admin.
 */
 
 export type Refresh = (paths: string[]) => void;
+
+/** Everything the order steps need besides the database. */
+export type OrderDeps = Omit<OrderMoveDeps, "db">;
 
 const COMMISSION_STATUSES = [
   "pending",
@@ -45,7 +64,38 @@ function must<T>(result: { data: T | null; error: { message: string } | null }, 
   return result.data as T;
 }
 
-export function buildTools(db: SupabaseClient, refresh: Refresh): Tool[] {
+const orderRef = z.number().int().min(1).describe("Order ref, as shown in /admin (starts at 1001).");
+const confirmEmail = z
+  .literal(true)
+  .describe("Must be true. Set it only after Fird has confirmed this exact step for this exact order: the client is emailed right away.");
+const clientNote = z.string().trim().max(2000).default("").describe("Optional note, shown to the client on their request page and in the email.");
+
+async function loadOrder(db: SupabaseClient, ref: number): Promise<CommissionRequestRow> {
+  const req = must(await db.from("commission_requests").select("*").eq("ref", ref).maybeSingle(), "commission_requests");
+  if (!req) throw new ToolError(`No commission order with ref ${ref}.`);
+  return req as CommissionRequestRow;
+}
+
+/** Problems the person can fix are shown as written; anything else stays in the logs. */
+async function orderStep<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run();
+  } catch (err) {
+    if (err instanceof OrderMoveError) throw new ToolError(err.message);
+    throw err;
+  }
+}
+
+function emailed(outcome: EmailOutcome): "sent" | "not_sent" | "unknown" {
+  return outcome === true ? "sent" : outcome === false ? "not_sent" : "unknown";
+}
+
+function countOf(value: unknown) {
+  return Array.isArray(value) ? value.length : 0;
+}
+
+export function buildTools(db: SupabaseClient, refresh: Refresh, order: OrderDeps): Tool[] {
+  const moves: OrderMoveDeps = { ...order, db };
   return [
     defineTool({
       name: "get_overview",
@@ -109,7 +159,7 @@ export function buildTools(db: SupabaseClient, refresh: Refresh): Tool[] {
         let q = db
           .from("commission_requests")
           .select(
-            "ref,status,service_title,package_name,contact_name,contact_email,estimated_total,final_price,currency,waitlisted,created_at,updated_at,paid_at,delivered_at,delivery_days,work_stages,stage_index",
+            "ref,status,service_title,package_name,contact_name,contact_email,estimated_total,final_price,currency,waitlisted,created_at,updated_at,paid_at,delivered_at,delivery_days,work_stages,stage_index,package_id,sharing,delivery_paths,delivery_url",
           )
           .order("updated_at", { ascending: false })
           .limit(limit);
@@ -129,6 +179,10 @@ export function buildTools(db: SupabaseClient, refresh: Refresh): Tool[] {
             price_is_final: r.final_price !== null,
             waitlisted: r.waitlisted,
             stage: stages.length && i !== null ? `${stages[i] ?? "?"} (${i + 1}/${stages.length})` : null,
+            stages,
+            is_quote: isQuoteRequest(r as { package_id?: string | null }),
+            sharing: r.sharing ?? null,
+            has_delivery: countOf(r.delivery_paths) > 0 || Boolean(r.delivery_url),
             created_at: r.created_at,
             updated_at: r.updated_at,
             paid_at: r.paid_at,
@@ -173,6 +227,99 @@ export function buildTools(db: SupabaseClient, refresh: Refresh): Tool[] {
           admin_url: `/admin/requests/${req.id}`,
           messages: messages.map((m) => ({ from: m.from_admin ? "Fird" : "client", at: m.created_at, body: m.body })),
         };
+      },
+    }),
+
+    defineTool({
+      name: "set_commission_stage",
+      title: "Move an order to a work stage",
+      description:
+        "Moves an order that is in progress to one of its work stages (e.g. Sketch → Lineart). Sends no email. Moving forward leaves a notification in the client's mjfird.com account.",
+      writes: true,
+      input: z.object({
+        ref: orderRef,
+        stage: z.number().int().min(1).max(20).describe("Stage number, counting from 1, as in list_commission_orders: 2 = the second stage."),
+      }),
+      async run({ ref, stage }) {
+        const req = await loadOrder(db, ref);
+        await orderStep(() => moveStage(moves, req, stage - 1));
+        const stages = req.work_stages ?? [];
+        return { ref, status: req.status, stage: `${stages[stage - 1]} (${stage}/${stages.length})`, stages };
+      },
+    }),
+
+    defineTool({
+      name: "accept_commission_order",
+      title: "Accept an order and email the client the price",
+      description:
+        "Accepts a pending order with its final price in USD and EMAILS THE CLIENT. The order moves to awaiting payment and takes a slot. Can't be undone here.",
+      writes: true,
+      contactsClient: true,
+      input: z.object({
+        ref: orderRef,
+        final_price: z.number().positive().max(100000).describe("Final price in USD. The client sees this price."),
+        payment_url: z.string().max(2000).optional().describe("Optional https link on paypal.com or paypal.me for this order."),
+        note: clientNote,
+        confirm: confirmEmail,
+      }),
+      async run({ ref, final_price, payment_url, note }) {
+        let paymentUrl: string | null;
+        try {
+          paymentUrl = normalizePaymentUrl(payment_url);
+        } catch (err) {
+          throw new ToolError(err instanceof PaymentUrlError ? err.message : "Use an https link on paypal.com or paypal.me.");
+        }
+        const finalPrice = money(final_price);
+        if (!(finalPrice > 0)) throw new ToolError("Enter a price above $0.");
+        const req = await loadOrder(db, ref);
+        const done = await orderStep(() => acceptOrder(moves, req, { finalPrice, note, paymentUrl }));
+        return { ref, status: "awaiting_payment", price_usd: finalPrice, email: emailed(done.emailed) };
+      },
+    }),
+
+    defineTool({
+      name: "decline_commission_order",
+      title: "Decline an order and email the client",
+      description: "Declines a pending order and EMAILS THE CLIENT, with the note if there is one. Can't be undone.",
+      writes: true,
+      contactsClient: true,
+      input: z.object({ ref: orderRef, note: clientNote, confirm: confirmEmail }),
+      async run({ ref, note }) {
+        const req = await loadOrder(db, ref);
+        const done = await orderStep(() => declineOrder(moves, req, note));
+        return { ref, status: "declined", email: emailed(done.emailed) };
+      },
+    }),
+
+    defineTool({
+      name: "deliver_commission_order",
+      title: "Mark an order delivered and email the client",
+      description:
+        "Marks an order in progress as delivered and EMAILS THE CLIENT that their files are ready. Refuses while the order has no files or delivery link (add those in /admin). If the client allowed sharing, the finished image also goes to the public gallery. Can't be undone.",
+      writes: true,
+      contactsClient: true,
+      input: z.object({ ref: orderRef, confirm: confirmEmail }),
+      async run({ ref }) {
+        const req = await loadOrder(db, ref);
+        if (req.status === "in_progress" && countOf(req.delivery_paths) === 0 && !req.delivery_url) {
+          throw new ToolError(`#${ref} has no finished files yet. Upload them or add a delivery link in mjfird.com/admin first, because the email tells the client they're ready.`);
+        }
+        const done = await orderStep(() => deliverOrder(moves, req));
+        return { ref, status: "delivered", email: emailed(done.emailed) };
+      },
+    }),
+
+    defineTool({
+      name: "complete_commission_order",
+      title: "Mark an order completed and email the client",
+      description: "Closes a delivered order, frees its slot and EMAILS THE CLIENT a thank-you with the review link. Can't be undone.",
+      writes: true,
+      contactsClient: true,
+      input: z.object({ ref: orderRef, confirm: confirmEmail }),
+      async run({ ref }) {
+        const req = await loadOrder(db, ref);
+        const done = await orderStep(() => completeOrder(moves, req));
+        return { ref, status: "completed", email: emailed(done.emailed) };
       },
     }),
 
