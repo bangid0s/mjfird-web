@@ -9,8 +9,9 @@ import { fieldInputClasses } from "@/components/admin/Field";
 import { formatDate } from "@/lib/admin/format";
 import { clientFileName, parseClientFilePath } from "@/lib/commissions/client-files";
 import CleanupButton from "@/components/admin/CleanupButton";
+import ClientReferencesPanel, { type ClientReferencesRow } from "@/components/admin/ClientReferencesPanel";
 import { cleanUpReferences } from "@/lib/admin/reference-cleanup-actions";
-import { previewReferenceCleanup } from "@/lib/commissions/reference-cleanup-run";
+import { loadReferenceOverview, type ReferenceOverview } from "@/lib/commissions/reference-cleanup-run";
 import { formatBytes, GRACE_DAYS, ORPHAN_HOURS, type CleanupPlan } from "@/lib/commissions/reference-cleanup";
 import type { CommissionRequestRow } from "@/lib/supabase/types";
 
@@ -62,6 +63,33 @@ function matches(request: RequestLite, q: string) {
   return hay.includes(q);
 }
 
+/** Puts a name on each client's folder: their account, or else the newest order that uses it. */
+async function nameClients(
+  supabase: Supabase,
+  { clients }: ReferenceOverview,
+  requests: RequestLite[],
+): Promise<ClientReferencesRow[]> {
+  const { data } = clients.length
+    ? await supabase.from("client_profiles").select("id, display_name, email").in("id", clients.map((c) => c.clientId))
+    : { data: [] };
+  const profiles = new Map(((data ?? []) as { id: string; display_name: string | null; email: string | null }[]).map((p) => [p.id, p]));
+  const refById = new Map(requests.map((r) => [r.id, r.ref]));
+
+  return clients.map(({ clientId, files, bytes, openOrders }) => {
+    const profile = profiles.get(clientId);
+    const order = requests.find((r) => r.client_id === clientId || r.reference_paths.some((p) => p.startsWith(`${clientId}/`)));
+    const email = profile?.email || order?.contact_email || "";
+    return {
+      clientId,
+      name: profile?.display_name || order?.contact_name || email || "Unknown client",
+      email,
+      files: files.length,
+      bytes,
+      openOrders: openOrders.flatMap((id) => refById.get(id) ?? []).sort((a, b) => a - b),
+    };
+  });
+}
+
 export default async function AdminClientFilesPage({
   searchParams,
 }: {
@@ -79,12 +107,12 @@ export default async function AdminClientFilesPage({
     listError = err instanceof Error ? err.message : "Couldn't list client files.";
   }
 
-  // What the daily cleanup would remove right now. Shown, never run, on load.
-  let cleanup: CleanupPlan | null = null;
+  // What the daily cleanup would remove, and each client's total. Shown, never run, on load.
+  let references: ReferenceOverview | null = null;
   try {
-    cleanup = await previewReferenceCleanup(supabase);
+    references = await loadReferenceOverview(supabase);
   } catch {
-    // Migration 0051 not applied yet, or storage unreachable: hide the panel.
+    // Migration 0051 not applied yet, or storage unreachable: hide the panels.
   }
 
   const { data: requestRows } = await supabase
@@ -134,6 +162,14 @@ export default async function AdminClientFilesPage({
     .filter((group): group is { request: RequestLite; files: ClientFile[] } => Boolean(group))
     .filter((group) => !q || matches(group.request, q));
   const visibleLoose = q ? [] : loose;
+
+  const clientRows = references ? await nameClients(supabase, references, requests) : [];
+  const visibleClients = clientRows.filter(
+    (client) =>
+      !q ||
+      `${client.name} ${client.email}`.toLowerCase().includes(q) ||
+      orderedGroups.some((group) => group.request.client_id === client.clientId),
+  );
   const totalBytes = stored.reduce((sum, o) => sum + o.size, 0);
 
   return (
@@ -152,7 +188,7 @@ export default async function AdminClientFilesPage({
       {cleaned && (
         <p className="mb-8 border border-success px-4 py-3 font-mono text-label text-success">{cleaned}</p>
       )}
-      {cleanup && <CleanupPanel plan={cleanup} />}
+      {references && <CleanupPanel plan={references.cleanup} />}
       {deleted && (
         <p className="mb-8 border border-line px-4 py-3 font-mono text-label text-ink-muted">
           File deleted and removed from its request.
@@ -194,6 +230,10 @@ export default async function AdminClientFilesPage({
             {stored.length} file{stored.length === 1 ? "" : "s"} · {(totalBytes / (1024 * 1024)).toFixed(1)} MB
             {loose.length > 0 && ` · ${loose.length} not attached to a request`}
           </p>
+
+          {references && visibleClients.length > 0 && (
+            <ClientReferencesPanel clients={visibleClients} seenAt={references.seenAt} />
+          )}
 
           <div className="flex flex-col gap-12">
             {orderedGroups.map(({ request, files }) => (
