@@ -6,6 +6,7 @@ import {
   isReferencePath,
   planReferenceCleanup,
   purgedReferencesNote,
+  referencesByClient,
   requestEdits,
   type CleanupRequest,
   type StoredReference,
@@ -81,6 +82,35 @@ test("each request loses exactly the removed paths", () => {
   assert.deepEqual(requestEdits(requests, ["p2", "p3"]), [
     { id: "a", remove: ["p2"] },
     { id: "b", remove: ["p2", "p3"] },
+  ]);
+});
+
+test("references by client: every order status, biggest first, with the open orders", () => {
+  const objects = [
+    obj("u1/refs/done.png", 100),
+    obj("u1/refs/open.png", 200),
+    obj("u1/refs/abandoned.png", 30),
+    obj("u1/deliveries/r1/final.png", 9000),
+    obj("u2/refs/big.png", 5000),
+    obj("u2/refs/also-delivered.png", 7000),
+  ];
+  const requests = [
+    req("r1", "completed", daysAgo(1), ["u1/refs/done.png"], ["u1/deliveries/r1/final.png"]),
+    req("r2", "in_progress", null, ["u1/refs/open.png"]),
+    req("r3", "declined", daysAgo(3), ["u2/refs/big.png"], ["u2/refs/also-delivered.png"]),
+  ];
+  assert.deepEqual(referencesByClient(objects, requests), [
+    { clientId: "u2", files: [{ path: "u2/refs/big.png", size: 5000 }], bytes: 5000, openOrders: [] },
+    {
+      clientId: "u1",
+      files: [
+        { path: "u1/refs/done.png", size: 100 },
+        { path: "u1/refs/open.png", size: 200 },
+        { path: "u1/refs/abandoned.png", size: 30 },
+      ],
+      bytes: 330,
+      openOrders: ["r2"],
+    },
   ]);
 });
 

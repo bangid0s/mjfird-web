@@ -35,11 +35,32 @@ export type CleanupPlan = {
   requests: { id: string; remove: string[] }[];
 };
 
+/** Everything one client has uploaded as a reference, for "Delete all" on Admin → Files. */
+export type ClientReferences = {
+  clientId: string;
+  files: { path: string; size: number }[];
+  bytes: number;
+  /** Ids of orders still in progress that use some of these files. */
+  openOrders: string[];
+};
+
 const HOUR = 3600 * 1000;
 
 export function isReferencePath(path: string) {
   const parts = path.split("/");
   return parts.length >= 3 && parts[0] !== "" && parts[1] === "refs" && !path.includes("..");
+}
+
+type ListsFiles = Pick<CleanupRequest, "reference_paths" | "delivery_paths">;
+
+function indexPaths<R extends ListsFiles>(requests: R[]) {
+  const listedBy = new Map<string, R[]>();
+  const deliveries = new Set<string>();
+  for (const r of requests) {
+    for (const p of r.reference_paths) listedBy.set(p, [...(listedBy.get(p) ?? []), r]);
+    for (const p of r.delivery_paths) deliveries.add(p);
+  }
+  return { listedBy, deliveries };
 }
 
 export function planReferenceCleanup(
@@ -51,12 +72,7 @@ export function planReferenceCleanup(
   const closedBefore = now - (opts.graceDays ?? GRACE_DAYS) * 24 * HOUR;
   const orphanBefore = now - (opts.orphanHours ?? ORPHAN_HOURS) * HOUR;
 
-  const listedBy = new Map<string, CleanupRequest[]>();
-  const deliveries = new Set<string>();
-  for (const r of requests) {
-    for (const p of r.reference_paths) listedBy.set(p, [...(listedBy.get(p) ?? []), r]);
-    for (const p of r.delivery_paths) deliveries.add(p);
-  }
+  const { listedBy, deliveries } = indexPaths(requests);
 
   const pastGrace = (r: CleanupRequest) => {
     if (!CLOSED_STATUSES.includes(r.status) || !r.closed_at) return false;
@@ -77,6 +93,28 @@ export function planReferenceCleanup(
   }
 
   return { files, bytes: files.reduce((s, f) => s + f.size, 0), requests: requestEdits(requests, files.map((f) => f.path)) };
+}
+
+/** Each client's stored references, whatever the order's status. Biggest first. */
+export function referencesByClient(
+  objects: StoredReference[],
+  requests: Pick<CleanupRequest, "id" | "status" | "reference_paths" | "delivery_paths">[],
+): ClientReferences[] {
+  const { listedBy, deliveries } = indexPaths(requests);
+  const clients = new Map<string, ClientReferences>();
+  for (const o of objects) {
+    if (!isReferencePath(o.name) || deliveries.has(o.name)) continue;
+    const clientId = o.name.split("/")[0];
+    const client = clients.get(clientId) ?? { clientId, files: [], bytes: 0, openOrders: [] };
+    clients.set(clientId, client);
+    client.files.push({ path: o.name, size: o.size });
+    client.bytes += o.size;
+
+    for (const order of listedBy.get(o.name) ?? []) {
+      if (!CLOSED_STATUSES.includes(order.status) && !client.openOrders.includes(order.id)) client.openOrders.push(order.id);
+    }
+  }
+  return [...clients.values()].sort((a, b) => b.bytes - a.bytes);
 }
 
 /** For each request, the paths among `removed` that it lists. */
