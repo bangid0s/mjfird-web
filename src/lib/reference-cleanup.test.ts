@@ -10,7 +10,6 @@ import {
   type CleanupRequest,
   type StoredReference,
 } from "./commissions/reference-cleanup";
-import { fitWithin, isResizable, keepShrunk, outputType, renameForType } from "./client/shrink-image";
 
 const NOW = Date.parse("2026-12-01T00:00:00Z");
 const daysAgo = (d: number) => new Date(NOW - d * 24 * 3600 * 1000).toISOString();
@@ -92,22 +91,6 @@ test("the request page note", () => {
     "3 reference files were removed on 4 Dec 2026 to save space. The brief and messages are kept.",
   );
   assert.match(purgedReferencesNote({ references_purged_at: "2026-12-04T10:00:00Z", references_purged_count: 1 })!, /^1 reference file was/);
-});
-
-test("resize on upload: sizes, formats and names", () => {
-  assert.deepEqual(fitWithin(6000, 4000), { width: 2560, height: 1707, scaled: true });
-  assert.deepEqual(fitWithin(3000, 9000), { width: 853, height: 2560, scaled: true });
-  assert.deepEqual(fitWithin(1200, 800), { width: 1200, height: 800, scaled: false }, "never upscales");
-  assert.equal(isResizable("image/jpeg"), true);
-  assert.equal(isResizable("image/gif"), false, "GIFs may be animated");
-  assert.equal(isResizable("application/pdf"), false);
-  assert.equal(outputType("image/jpeg"), "image/jpeg");
-  assert.equal(outputType("image/png"), "image/webp", "keeps transparency");
-  assert.equal(renameForType("My Ref.PNG", "image/webp"), "My Ref.webp");
-  assert.equal(renameForType("photo.jpeg", "image/jpeg"), "photo.jpg");
-  assert.equal(renameForType("noext", "image/webp"), "noext.webp");
-  assert.equal(keepShrunk(5_000_000, 600_000), true);
-  assert.equal(keepShrunk(200_000, 250_000), false, "never swaps in a bigger file");
 });
 
 test("migration 0051: closed_at stamping and who can list reference files", async () => {

@@ -158,6 +158,7 @@ export default function SharePicker({
             label="Share image — 1200 × 630 px (anything wider than it is tall works; under 5 MB)"
             initialUrl={imageUrl}
             onUploaded={setImageUrl}
+            keepSmall
           />
           {/* Keep the branded-card settings on file while the custom image is in use. */}
           <input type="hidden" name="share_card_eyebrow" value={eyebrow} />

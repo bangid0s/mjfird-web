@@ -12,12 +12,15 @@ export default function ImageUploader({
   initialUrl,
   onUploaded,
   accept = "image/*",
+  keepSmall,
 }: {
   name: string;
   label: string;
   initialUrl?: string | null;
   onUploaded?: (url: string) => void;
   accept?: string;
+  /** For images other apps read directly (favicon, link previews): small ones keep their format. */
+  keepSmall?: boolean;
 }) {
   const [url, setUrl] = useState(initialUrl ?? "");
   const [uploading, setUploading] = useState(false);
@@ -35,7 +38,7 @@ export default function ImageUploader({
     setUploading(true);
     setError(null);
     try {
-      const publicUrl = await uploadToMedia(file);
+      const publicUrl = await uploadToMedia(file, { keepSmall });
       setUrl(publicUrl);
       onUploaded?.(publicUrl);
     } catch (err) {

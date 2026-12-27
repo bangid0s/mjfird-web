@@ -10,6 +10,7 @@
     "test": "tsx --test src/lib/payments/*.test.ts src/lib/commissions/*.test.ts src/lib/notifications/*.test.ts src/lib/discord/*.test.ts src/lib/shop/*.test.ts src/lib/mcp/*.test.ts src/lib/*.test.ts scripts/setup-auth.test.ts"
   },
   "dependencies": {
+    "@jsquash/webp": "^1.5.0",
     "@next/third-parties": "^16.2.12",
     "@supabase/ssr": "^0.12.0",
     "@supabase/supabase-js": "^2.109.0",
