@@ -124,6 +124,7 @@ export default function ProjectForm({
           name="og_image"
           label="Share image — 1200 × 630. Leave empty to use the branded card built from the project title."
           initialUrl={project?.og_image}
+          keepSmall
         />
       </fieldset>
 

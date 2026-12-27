@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { fieldInputClasses } from "@/components/admin/Field";
+import { DELIVERY_QUALITIES, shrinkImage } from "@/lib/client/shrink-image";
 import { createClient } from "@/lib/supabase/client";
 import {
   acceptRequest,
@@ -270,7 +271,8 @@ export function DeliveryUploader({
     setBusy(true);
     const supabase = createClient();
     const paths: string[] = [];
-    for (const file of Array.from(list)) {
+    for (const picked of Array.from(list)) {
+      const file = await shrinkImage(picked, DELIVERY_QUALITIES);
       const clean = file.name.replace(/[^a-zA-Z0-9._-]+/g, "-").slice(0, 80);
       const path = `${clientId}/deliveries/${id}/${Date.now()}-${Math.random().toString(36).slice(2, 7)}-${clean}`;
       const { error: err } = await supabase.storage.from("commissions").upload(path, file, {
@@ -317,7 +319,9 @@ export function DeliveryUploader({
           }}
         />
       </label>
-      <p className="text-[13px] text-ink-faint">Only this client can download these (private links, valid for an hour at a time).</p>
+      <p className="text-[13px] text-ink-faint">
+        Images are saved as WebP copies, up to 2560px. Put the full-size PNG or JPG finals in the drop link below. Only this client can download these (private links, valid for an hour at a time).
+      </p>
 
       <form
         key={deliveryUrl ?? ""}

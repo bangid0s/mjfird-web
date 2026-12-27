@@ -69,7 +69,7 @@ function FileDrop({
     const added: DraftFile[] = [];
     try {
       for (const picked of Array.from(list).slice(0, max - files.length)) {
-        // Big photos are resized first, so a 25 MB phone shot still fits under
+        // Images become WebP first, so a 25 MB phone shot still fits under
         // the limit. Anything far beyond it isn't worth decoding in the browser.
         if (picked.size > MAX_BYTES * 3) {
           setError(`${picked.name} is over 20 MB.`);
@@ -113,7 +113,7 @@ function FileDrop({
         }}
       >
         <span className="text-body-sm text-ink">{busy ? userId ? "Preparing & uploading…" : "Preparing…" : "Drop images here, or click to browse"}</span>
-        <span className="mono-meta">PNG, JPG, WEBP, PDF · up to 20 MB each · {max} max · large photos are resized</span>
+        <span className="mono-meta">PNG, JPG, WEBP, PDF · up to 20 MB each · {max} max · images are saved as WebP</span>
         <input
           type="file"
           multiple

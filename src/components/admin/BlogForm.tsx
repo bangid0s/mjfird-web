@@ -148,6 +148,7 @@ export default function BlogForm({
           name="og_image"
           label="Share image — 1200 × 630. Leave empty to use the branded card built from the post title."
           initialUrl={post?.og_image}
+          keepSmall
         />
       </fieldset>
 

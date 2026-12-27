@@ -87,6 +87,7 @@ export default async function AdminSettingsPage({ searchParams }: { searchParams
             name="favicon_url"
             label="Favicon (browser tab icon — square PNG or SVG, at least 64×64)"
             initialUrl={settings?.favicon_url}
+            keepSmall
             accept="image/png,image/svg+xml,image/x-icon,image/vnd.microsoft.icon,image/jpeg,image/webp"
           />
         </FieldSection>
