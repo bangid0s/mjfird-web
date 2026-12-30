@@ -32,7 +32,7 @@ const inquirySchema = z.object({
     .string()
     .min(20, "Give me at least a couple of sentences.")
     .max(5000, "That is over 5,000 characters. Please shorten it."),
-  company: z.string().max(0, ""), // honeypot
+  company: z.string(), // honeypot — judged on the server, so an autofilled one never blocks the form
 });
 
 export type InquiryValues = z.infer<typeof inquirySchema>;

@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { checkBotId } from "botid/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { isSupabaseConfigured } from "@/lib/data/config";
@@ -6,6 +7,7 @@ import { INQUIRY_EMAIL, sendEmail } from "@/lib/email";
 import { notifyStudio } from "@/lib/notifications/studio";
 import { inquiryAdminEmail, inquiryClientEmail } from "@/lib/notifications/copy";
 import { foundViaLabel, isFoundVia } from "@/lib/found-via";
+import { isSpamInquiry } from "@/lib/inquiry-spam";
 
 const schema = z.object({
   name: z.string().min(1).max(200),
@@ -15,10 +17,14 @@ const schema = z.object({
   // Optional here so a tab opened before this field shipped can still send.
   foundVia: z.string().refine(isFoundVia).optional(),
   message: z.string().min(20).max(5000),
-  company: z.string().max(0).optional(), // honeypot — must stay empty
+  company: z.string().max(200).optional(), // honeypot — see isSpamInquiry
 });
 
 export async function POST(request: Request) {
+  if (await isBot()) {
+    return NextResponse.json({ error: "Automated request" }, { status: 403 });
+  }
+
   const body = await request.json().catch(() => null);
   const parsed = schema.safeParse(body);
 
@@ -26,10 +32,7 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "Invalid inquiry" }, { status: 400 });
   }
 
-  if (parsed.data.company) {
-    // Honeypot tripped — pretend success, drop silently.
-    return NextResponse.json({ ok: true });
-  }
+  const spam = isSpamInquiry(parsed.data);
 
   const record = {
     name: parsed.data.name,
@@ -39,6 +42,8 @@ export async function POST(request: Request) {
     // Only sent when answered, so older clients still save before migration 0052.
     ...(parsed.data.foundVia ? { found_via: parsed.data.foundVia } : {}),
     message: parsed.data.message,
+    // Kept, but out of the way, in case a real client is ever caught.
+    ...(spam ? { status: "archived" } : {}),
   };
 
   if (isSupabaseConfigured) {
@@ -61,6 +66,9 @@ export async function POST(request: Request) {
     console.log("[inquiry]", record);
   }
 
+  // Spam gets the same answer as everyone else, but no email goes anywhere.
+  if (spam) return NextResponse.json({ ok: true });
+
   // Studio alert (reply goes straight to the sender) + confirmation to the sender.
   // sendEmail never throws and is a no-op without RESEND_API_KEY.
   await Promise.all([
@@ -69,6 +77,16 @@ export async function POST(request: Request) {
   ]);
 
   return NextResponse.json({ ok: true });
+}
+
+/** If the check itself fails, let the message through: a lead matters more. */
+async function isBot() {
+  try {
+    return (await checkBotId()).isBot;
+  } catch (err) {
+    console.error("[inquiry] bot check failed", err instanceof Error ? err.message : err);
+    return false;
+  }
 }
 
 /** PostgREST (schema cache) or Postgres saying inquiries has no found_via column. */
