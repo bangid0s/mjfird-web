@@ -24,7 +24,12 @@ test("inquiry emails use readable labels and keep the subject on one line", () =
 
   const client = inquiryClientEmail(inquiry);
   assert.ok(client.lines[0].startsWith("Hi Rina"));
-  assert.ok(client.lines.includes(inquiry.message));
+});
+
+test("the inquiry confirmation can't carry a stranger's text", () => {
+  const evil = { ...inquiry, name: "Win at example.com", projectType: "https://example.com", message: "Open https://example.com now" };
+  assert.ok(!inquiryClientEmail(evil).lines.join("\n").includes("example.com"));
+  assert.ok(!inquiryClientEmail(inquiry).lines.includes(inquiry.message));
 });
 
 test("unknown option values fall back to the raw value", () => {

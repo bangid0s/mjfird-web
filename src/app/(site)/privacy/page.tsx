@@ -106,7 +106,7 @@ export default async function PrivacyPage() {
             messages), sign-in, and uploaded commission files.
           </li>
           <li>
-            <Term>Vercel</Term>{" "}hosts the site.
+            <Term>Vercel</Term>{" "}hosts the site and checks that contact form messages come from a real browser, not a bot.
           </li>
           <li>
             <Term>Google Analytics</Term>{" "}may be loaded on public pages to measure visits. It is never loaded on admin

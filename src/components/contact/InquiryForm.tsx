@@ -7,7 +7,7 @@ import { FOUND_VIA, FOUND_VIA_QUESTION } from "@/lib/found-via";
 import { cn } from "@/lib/cn";
 import { trackEvent } from "@/lib/track";
 
-type FormState = "idle" | "loading" | "success" | "error";
+type FormState = "idle" | "loading" | "success" | "error" | "blocked";
 
 const inputClasses =
   "w-full border border-line bg-bg-raised px-4 py-3.5 text-body text-ink transition-colors duration-[var(--duration-fast)] placeholder:text-ink-faint focus:border-ink focus:outline-none disabled:opacity-50";
@@ -54,6 +54,10 @@ export default function InquiryForm({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(result.data),
       });
+      if (res.status === 403) {
+        setState("blocked");
+        return;
+      }
       if (!res.ok) throw new Error("Request failed");
       setState("success");
       trackEvent("generate_lead", { form: "contact", project_type: result.data.projectType });
@@ -190,8 +194,22 @@ export default function InquiryForm({
 
       {state === "error" && (
         <p className="border border-error/50 px-4 py-3 text-body-sm text-error">
-          Something went wrong on my end. Your message is still here, so please try sending it again in a few
-          minutes.
+          Something went wrong and your message wasn&apos;t sent. It is still here, so please try again in a few
+          minutes, or email it to{" "}
+          <a href="mailto:hello@mjfird.com" className="underline underline-offset-2">
+            hello@mjfird.com
+          </a>
+          .
+        </p>
+      )}
+
+      {state === "blocked" && (
+        <p role="alert" className="border border-error/50 px-4 py-3 text-body-sm text-error">
+          The spam check stopped this message. Copy your text, reload the page and try again, or email it to{" "}
+          <a href="mailto:hello@mjfird.com" className="underline underline-offset-2">
+            hello@mjfird.com
+          </a>
+          .
         </p>
       )}
 

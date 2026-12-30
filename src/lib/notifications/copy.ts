@@ -42,16 +42,20 @@ export function inquiryAdminEmail(inq: Inquiry): EmailCopy {
   };
 }
 
-/** To the person who wrote in: confirmation with a copy of their message. */
+/**
+ * To the person who wrote in. Anyone can type any address into the form, so
+ * this never repeats the message: spammers used the copy to send scam links
+ * to strangers from this domain. The name is dropped if it could hold a link.
+ */
 export function inquiryClientEmail(inq: Inquiry): EmailCopy {
-  const type = labelOf(PROJECT_TYPES, inq.projectType);
+  // Only a known label, never the raw value, for the same reason.
+  const type = PROJECT_TYPES.find((o) => o.value === inq.projectType)?.label.toLowerCase();
+  const name = /[./:@]\S/.test(inq.name) ? "there" : oneLine(inq.name, 40);
   return {
     subject: "Thanks for reaching out — MJFIRD",
     lines: [
-      `Hi ${inq.name},`,
-      `Thanks for your message about ${type.toLowerCase()}. I read every inquiry myself and usually reply within 1–2 business days.`,
-      "For reference, here's what you sent:",
-      inq.message,
+      `Hi ${name},`,
+      `Thanks for your message${type ? ` about ${type}` : ""}. I read every inquiry myself and usually reply within 1–2 business days.`,
       "If you want to add anything, just reply to this email.",
     ],
     cta: { label: "Browse services", path: "/services" },
