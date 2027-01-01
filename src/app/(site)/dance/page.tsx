@@ -22,6 +22,15 @@ const INDEX_COLS: Record<number, string> = {
   4: "grid-cols-2 lg:grid-cols-4",
 };
 
+// Dance bookings go to their own inbox, apart from commission inquiries.
+const BOOKING_EMAIL = "bboy@mjfird.com";
+const BOOKING_MAILTO = `mailto:${BOOKING_EMAIL}?${new URLSearchParams({
+  subject: "Dance booking",
+  body: "What for (judging / workshop / class / event):\nDate:\nCity / venue:\n\n",
+})
+  .toString()
+  .replace(/\+/g, "%20")}`;
+
 export default async function DancePage() {
   const [media, battles, settings] = await Promise.all([
     getDanceMedia(),
@@ -185,9 +194,17 @@ export default async function DancePage() {
               what you have in mind.
             </p>
           </div>
-          <MagneticButton href="/contact?topic=dance" variant="primary" size="lg" className="shrink-0">
-            Send a booking inquiry
-          </MagneticButton>
+          <div className="flex shrink-0 flex-col items-start gap-3 md:items-end">
+            <MagneticButton href={BOOKING_MAILTO} variant="primary" size="lg">
+              Email a booking request
+            </MagneticButton>
+            <p className="meta">
+              or write to{" "}
+              <a href={`mailto:${BOOKING_EMAIL}`} className="text-ink underline underline-offset-4 hover:text-accent-strong">
+                {BOOKING_EMAIL}
+              </a>
+            </p>
+          </div>
         </div>
       </section>
     </div>
